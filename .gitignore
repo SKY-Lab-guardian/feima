@@ -1,0 +1,13 @@
+# 编译输出
+out/
+sources.txt
+*.class
+
+# IDE / 编辑器
+.idea/
+.vscode/
+*.iml
+
+# 系统文件
+Thumbs.db
+.DS_Store

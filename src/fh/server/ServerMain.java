@@ -1,0 +1,80 @@
+package fh.server;
+
+import fh.server.dao.PatientDao;
+import fh.server.dao.QueryDao;
+import fh.server.dao.jdbc.ConnectionPool;
+import fh.server.dao.jdbc.JdbcPatientDao;
+import fh.server.dao.jdbc.JdbcQueryDao;
+import fh.server.dao.mem.MemPatientDao;
+import fh.server.dao.mem.MemQueryDao;
+import fh.server.dao.mem.MemStore;
+import fh.server.service.PatientService;
+import fh.server.service.QueryService;
+
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+
+/** 服务端入口：多线程 Socket 服务。 */
+public class ServerMain {
+
+    private static final AtomicLong clientSeq = new AtomicLong(0);
+
+    public static void main(String[] args) throws Exception {
+        ServerConfig cfg = new ServerConfig(args);
+        System.out.println("飞马星球医院预约挂号微系统 - 服务端");
+        System.out.println("模式: " + cfg.mode + "  端口: " + cfg.port
+                + "  线程: " + (cfg.threads <= 0 ? "缓存线程池" : cfg.threads + " 固定线程池"));
+
+        PatientDao patientDao;
+        QueryDao queryDao;
+        ConnectionPool pool = null;
+        if ("memory".equalsIgnoreCase(cfg.mode)) {
+            MemStore store = MemStore.seed();
+            patientDao = new MemPatientDao(store);
+            queryDao = new MemQueryDao(store);
+            System.out.println("使用内存演示数据（无需数据库）");
+        } else {
+            System.out.println("连接数据库: " + cfg.jdbcUrl);
+            pool = new ConnectionPool(cfg.jdbcUrl, cfg.jdbcUser, cfg.jdbcPassword, cfg.poolSize);
+            patientDao = new JdbcPatientDao(pool);
+            queryDao = new JdbcQueryDao(pool);
+        }
+
+        final PatientService patientService = new PatientService(patientDao);
+        final QueryService queryService = new QueryService(queryDao);
+
+        final ConnectionPool finalPool = pool;
+        Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
+            @Override
+            public void run() {
+                if (finalPool != null) {
+                    finalPool.close();
+                }
+            }
+        }));
+
+        ExecutorService executor = cfg.threads <= 0
+                ? Executors.newCachedThreadPool()
+                : Executors.newFixedThreadPool(cfg.threads);
+
+        ServerSocket server = new ServerSocket(cfg.port);
+        System.out.println("服务端启动完成，监听 " + cfg.port + "，等待客户端连接...");
+
+        try {
+            while (true) {
+                Socket socket = server.accept();
+                long no = clientSeq.incrementAndGet();
+                System.out.println("[连接 #" + no + "] " + socket.getInetAddress().getHostAddress());
+                executor.execute(new ClientHandler(socket, patientService, queryService));
+            }
+        } finally {
+            executor.shutdown();
+            server.close();
+            executor.awaitTermination(5, TimeUnit.SECONDS);
+        }
+    }
+}
