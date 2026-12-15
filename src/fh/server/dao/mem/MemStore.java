@@ -24,6 +24,9 @@ public class MemStore {
     public final Map<String, Patient> patients = new ConcurrentHashMap<String, Patient>();
     public final Map<Integer, Department> departments = new LinkedHashMap<Integer, Department>();
     public final Map<String, Doctor> doctors = new LinkedHashMap<String, Doctor>();
+    final Map<String, String> doctorPasswords = new java.util.HashMap<>();
+    final java.util.Set<String> disabledDoctors = new java.util.HashSet<>();
+    long nextScheduleId = 1;
     public final List<Schedule> schedules = new ArrayList<Schedule>();
     public final List<Appointment> appointments = new CopyOnWriteArrayList<Appointment>();
 
@@ -66,6 +69,7 @@ public class MemStore {
         s.appointments.add(appt(1, "2023000001", 1, s));
         s.appointments.add(appt(2, "2023000002", 2, s));
 
+        s.nextScheduleId = sid;
         return s;
     }
 

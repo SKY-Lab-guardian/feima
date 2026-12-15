@@ -35,20 +35,29 @@ public class MemQueryDao implements QueryDao {
 
     @Override
     public Doctor findDoctor(String id) throws Exception {
-        Doctor d = store.doctors.get(id);
-        return d == null ? null : copy(d);
+        synchronized (store) {
+            Doctor d = store.doctors.get(id);
+            return d == null || store.disabledDoctors.contains(id) ? null : copy(d);
+        }
     }
 
     @Override
     public List<Doctor> listDoctors(int deptId, String keyword) throws Exception {
+        synchronized (store) {
+            return listDoctorsSnapshot(deptId, keyword);
+        }
+    }
+
+    private List<Doctor> listDoctorsSnapshot(int deptId, String keyword) {
         String kw = keyword == null ? "" : keyword.trim();
         List<Doctor> list = new ArrayList<Doctor>();
         for (Doctor d : store.doctors.values()) {
+            if (store.disabledDoctors.contains(d.getId())) continue;
             if (deptId != 0 && d.getDeptId() != deptId) {
                 continue;
             }
             if (kw.length() > 0) {
-                boolean hit = d.getName().contains(kw)
+                boolean hit = d.getId().contains(kw) || d.getName().contains(kw)
                         || (d.getSpecialty() != null && d.getSpecialty().contains(kw));
                 if (!hit) {
                     continue;
@@ -75,6 +84,7 @@ public class MemQueryDao implements QueryDao {
     private List<Schedule> listSchedulesSnapshot(String doctorId) {
         LocalDate today = LocalDate.now();
         List<Schedule> list = new ArrayList<Schedule>();
+        if (store.disabledDoctors.contains(doctorId)) return list;
         for (Schedule sc : store.schedules) {
             if (!doctorId.equals(sc.getDoctorId())) {
                 continue;
@@ -108,7 +118,10 @@ public class MemQueryDao implements QueryDao {
         List<Appointment> list = new ArrayList<Appointment>();
         for (Appointment a : store.appointments) {
             if (patientId.equals(a.getPatientId())) {
-                list.add(copy(a));
+                Appointment record = copy(a);
+                Doctor doctor = store.doctors.get(a.getDoctorId());
+                if (doctor != null) record.setDoctorName(doctor.getName());
+                list.add(record);
             }
         }
         list.sort(Comparator.comparing(Appointment::getSchedDate)

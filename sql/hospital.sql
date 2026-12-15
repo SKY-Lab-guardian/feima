@@ -25,6 +25,8 @@ CREATE TABLE doctor (
   name      VARCHAR(20)  NOT NULL,
   title     VARCHAR(20)  DEFAULT NULL,
   specialty VARCHAR(200) DEFAULT NULL,
+  pwd_hash  VARCHAR(160) DEFAULT NULL,
+  active    BOOLEAN      NOT NULL DEFAULT TRUE,
   PRIMARY KEY (id),
   FOREIGN KEY (dept_id) REFERENCES department(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

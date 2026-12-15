@@ -1,5 +1,7 @@
 package fh.common.entity;
 
+import fh.common.BusinessException;
+
 /** 排班实体。 */
 public class Schedule {
     private long id;
@@ -70,6 +72,15 @@ public class Schedule {
 
     public void setCapacity(int capacity) {
         this.capacity = capacity;
+    }
+
+    /** 改容量时保留已占用的名额，包括已完成的预约。 */
+    public int remainingAfterResize(int newCapacity) throws BusinessException {
+        int used = capacity - remain;
+        if (newCapacity < used) {
+            throw new BusinessException(BusinessException.ERR_CONFLICT, "已占用 " + used + " 个号源，总号源不能更小");
+        }
+        return newCapacity - used;
     }
 
     public int getRemain() {

@@ -1,5 +1,9 @@
 package fh.server;
 
+import fh.server.dao.HospitalDao;
+import fh.server.dao.jdbc.JdbcHospitalDao;
+import fh.server.dao.mem.MemHospitalDao;
+import fh.server.hospital.HospitalService;
 import fh.server.dao.PatientDao;
 import fh.server.dao.QueryDao;
 import fh.server.dao.jdbc.ConnectionPool;
@@ -29,11 +33,15 @@ public class ServerMain {
         System.out.println("模式: " + cfg.mode + "  端口: " + cfg.port
                 + "  线程: " + (cfg.threads <= 0 ? "缓存线程池" : cfg.threads + " 固定线程池"));
 
+        HospitalDao hospitalDao;
+        String adminPassword = System.getenv("FEIMA_ADMIN_PASS");
         PatientDao patientDao;
         QueryDao queryDao;
         ConnectionPool pool = null;
         if ("memory".equalsIgnoreCase(cfg.mode)) {
             MemStore store = MemStore.seed();
+            hospitalDao = new MemHospitalDao(store);
+            if (adminPassword == null) adminPassword = "demo1234";
             patientDao = new MemPatientDao(store);
             queryDao = new MemQueryDao(store);
             System.out.println("使用内存演示数据（无需数据库）");
@@ -45,6 +53,7 @@ public class ServerMain {
                         + "或用 --mode=memory 运行内存演示");
             }
             pool = new ConnectionPool(cfg.jdbcUrl, cfg.jdbcUser, cfg.jdbcPassword, cfg.poolSize);
+            hospitalDao = new JdbcHospitalDao(pool);
             patientDao = new JdbcPatientDao(pool);
             queryDao = new JdbcQueryDao(pool);
         }
@@ -52,6 +61,10 @@ public class ServerMain {
         final PatientService patientService = new PatientService(patientDao);
         final QueryService queryService = new QueryService(queryDao);
 
+        HospitalService hospital = new HospitalService(hospitalDao, queryService);
+        if (adminPassword == null || adminPassword.isEmpty()) {
+            System.out.println("医院管理登录未启用，请设置 FEIMA_ADMIN_PASS 并重启");
+        }
         final ConnectionPool finalPool = pool;
         Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
             @Override
@@ -74,7 +87,7 @@ public class ServerMain {
                 Socket socket = server.accept();
                 long no = clientSeq.incrementAndGet();
                 System.out.println("[连接 #" + no + "] " + socket.getInetAddress().getHostAddress());
-                executor.execute(new ClientHandler(socket, patientService, queryService));
+                executor.execute(new ClientHandler(socket, patientService, queryService, hospital, adminPassword));
             }
         } finally {
             executor.shutdown();

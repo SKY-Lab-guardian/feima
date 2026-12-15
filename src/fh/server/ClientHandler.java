@@ -8,6 +8,7 @@ import fh.common.entity.Department;
 import fh.common.entity.Doctor;
 import fh.common.entity.Patient;
 import fh.common.entity.Schedule;
+import fh.server.hospital.HospitalService;
 import fh.server.service.PatientService;
 import fh.server.service.QueryService;
 
@@ -23,9 +24,14 @@ public class ClientHandler implements Runnable {
     private final Socket socket;
     private final PatientService patientService;
     private final QueryService queryService;
+    private final HospitalService hospital;
+    private final String adminPassword;
     private final Session session = new Session();
 
-    public ClientHandler(Socket socket, PatientService patientService, QueryService queryService) {
+    public ClientHandler(Socket socket, PatientService patientService, QueryService queryService,
+                         HospitalService hospital, String adminPassword) {
+        this.hospital = hospital;
+        this.adminPassword = adminPassword;
         this.socket = socket;
         this.patientService = patientService;
         this.queryService = queryService;
@@ -59,9 +65,18 @@ public class ClientHandler implements Runnable {
     private Response dispatch(Protocol.Request req) {
         String cmd = req.command;
         try {
-            if ("REGISTER".equals(cmd)) {
+            if ("ADMIN_LOGIN".equals(cmd)) {
+                session.invalidate();
+                if (adminPassword == null || adminPassword.isEmpty()) return Response.error(403, "请在服务端设置 FEIMA_ADMIN_PASS");
+                if (!"admin".equals(req.params.get("id")) || !adminPassword.equals(req.params.get("pwd"))) {
+                    return Response.error(401, "管理员账号或密码错误");
+                }
+                session.loginAdmin();
+                return Response.ok("管理员登录成功");
+            } else if ("REGISTER".equals(cmd)) {
                 return register(req);
             } else if ("LOGIN".equals(cmd)) {
+                session.invalidate();
                 return login(req);
             } else if ("LOGOUT".equals(cmd)) {
                 session.invalidate();
@@ -83,7 +98,8 @@ public class ClientHandler implements Runnable {
             } else if ("PING".equals(cmd)) {
                 return Response.ok("PONG");
             }
-            return Response.error(BusinessException.ERR_BAD_REQUEST, "未知命令");
+            if (!session.isAdmin()) return Response.error(403, "请使用医院管理员账号登录");
+            return hospital.execute(cmd, req.params);
         } catch (BusinessException e) {
             return Response.error(e.getCode(), e.getMessage());
         } catch (Exception e) {

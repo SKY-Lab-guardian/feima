@@ -59,7 +59,7 @@ public class JdbcQueryDao implements QueryDao {
         try {
             PreparedStatement ps = c.prepareStatement(
                     "SELECT d.id, d.dept_id, d.name, d.title, d.specialty, dep.name AS dept_name "
-                    + "FROM doctor d JOIN department dep ON d.dept_id = dep.id WHERE d.id = ?");
+                    + "FROM doctor d JOIN department dep ON d.dept_id = dep.id WHERE d.active=1 AND d.id = ?");
             try {
                 ps.setString(1, id);
                 ResultSet rs = ps.executeQuery();
@@ -94,8 +94,8 @@ public class JdbcQueryDao implements QueryDao {
             PreparedStatement ps = c.prepareStatement(
                     "SELECT d.id, d.dept_id, d.name, d.title, d.specialty, dep.name AS dept_name "
                     + "FROM doctor d JOIN department dep ON d.dept_id = dep.id "
-                    + "WHERE (? = 0 OR d.dept_id = ?) "
-                    + "AND (? = '' OR d.name LIKE ? OR d.specialty LIKE ?) "
+                    + "WHERE d.active=1 AND (? = 0 OR d.dept_id = ?) "
+                    + "AND (? = '' OR d.name LIKE ? OR d.specialty LIKE ? OR d.id LIKE ?) "
                     + "ORDER BY d.id");
             try {
                 String like = "%" + kw + "%";
@@ -104,6 +104,7 @@ public class JdbcQueryDao implements QueryDao {
                 ps.setString(3, kw);
                 ps.setString(4, like);
                 ps.setString(5, like);
+                ps.setString(6, like);
                 ResultSet rs = ps.executeQuery();
                 try {
                     List<Doctor> list = new ArrayList<Doctor>();
@@ -136,6 +137,7 @@ public class JdbcQueryDao implements QueryDao {
             PreparedStatement ps = c.prepareStatement(
                     "SELECT id, doctor_id, dept_id, sched_date, " + PERIOD + ", capacity, remain "
                     + "FROM schedule s WHERE doctor_id = ? AND sched_date >= CURDATE() "
+                    + "AND EXISTS (SELECT 1 FROM doctor d WHERE d.id=s.doctor_id AND d.active=1) "
                     + "ORDER BY sched_date, start_time");
             try {
                 ps.setString(1, doctorId);
