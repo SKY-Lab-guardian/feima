@@ -31,8 +31,11 @@ public class QueryService {
             try {
                 did = Integer.parseInt(deptId.trim());
             } catch (NumberFormatException e) {
-                did = 0;
+                throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "科室编号必须为非负整数");
             }
+        }
+        if (did < 0) {
+            throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "科室编号必须为非负整数");
         }
         return queryDao.listDoctors(did, keyword);
     }

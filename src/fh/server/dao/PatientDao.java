@@ -17,7 +17,7 @@ public interface PatientDao {
 
     /**
      * 注销（软删除）：将患者状态置为“已注销”，
-     * 并连带将其“已预约”的预约置为“已取消”（jdbc 下在同一事务内完成）。
+     * 并连带将其“已预约”的预约置为“已取消”并归还号源（JDBC 下在同一事务内完成）。
      */
     void cancel(String id) throws Exception;
 }

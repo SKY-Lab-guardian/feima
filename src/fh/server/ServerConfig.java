@@ -1,7 +1,8 @@
 package fh.server;
 
 import java.io.FileInputStream;
-import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.Properties;
 
 /**
@@ -19,11 +20,12 @@ public final class ServerConfig {
     public final int poolSize;
 
     private static final String DEFAULT_URL =
-            "jdbc:mysql://127.0.0.1:3306/feima_hospital?useSSL=false&serverTimezone=Asia/Shanghai";
+            "jdbc:mysql://127.0.0.1:3306/feima_hospital?connectionTimeZone=%2B08:00&forceConnectionTimeZoneToSession=true";
 
     public ServerConfig(String[] args) {
         Properties file = new Properties();
-        try (InputStream in = new FileInputStream("server.properties")) {
+        try (InputStreamReader in = new InputStreamReader(
+                new FileInputStream("server.properties"), StandardCharsets.UTF_8)) {
             file.load(in);
         } catch (Exception ignored) {
             // 无配置文件时使用默认值
@@ -37,20 +39,24 @@ public final class ServerConfig {
         String pass = getStr(args, "db-pass", "FEIMA_DB_PASS", "jdbc.password", file, "");
         int ps = getInt(args, "pool-size", "FEIMA_POOL_SIZE", "jdbc.pool.size", file, 8);
 
-        // 位置参数（最高优先级）：port jdbcUrl user password
-        if (args.length >= 1 && isDigits(args[0])) {
+        // 旧脚本的前几个参数按位置传入，遇到命名参数即停止。
+        if (args.length > 0 && isDigits(args[0])) {
             p = Integer.parseInt(args[0]);
-        }
-        if (args.length >= 2) {
-            url = args[1];
-        }
-        if (args.length >= 3) {
-            user = args[2];
-        }
-        if (args.length >= 4) {
-            pass = args[3];
+            int end = 1;
+            while (end < args.length && !args[end].startsWith("--")) {
+                end++;
+            }
+            if (end >= 2) url = args[1];
+            if (end >= 3) user = args[2];
+            if (end >= 4) pass = args[3];
         }
 
+        if (p < 1 || p > 65535 || th < 0 || ps < 1) {
+            throw new IllegalArgumentException("端口须为 1~65535，线程数非负，连接池大小为正数");
+        }
+        if (!"memory".equalsIgnoreCase(m) && !"jdbc".equalsIgnoreCase(m)) {
+            throw new IllegalArgumentException("模式须为 memory 或 jdbc");
+        }
         port = p;
         mode = m;
         threads = th;
@@ -84,7 +90,7 @@ public final class ServerConfig {
         try {
             return Integer.parseInt(v);
         } catch (NumberFormatException e) {
-            return def;
+            throw new IllegalArgumentException(name + " 必须为整数");
         }
     }
 

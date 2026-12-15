@@ -60,6 +60,9 @@ public class ClientMain {
             String portText = portField.getText().trim();
             try {
                 port = Integer.parseInt(portText);
+                if (port < 1 || port > 65535) {
+                    throw new NumberFormatException();
+                }
                 ServerClient client = new ServerClient(host, port);
                 client.connect();
                 LoginFrame frame = new LoginFrame(client);
@@ -70,7 +73,7 @@ public class ClientMain {
                 JOptionPane.showMessageDialog(null, "连接失败：" + e.getMessage(),
                         "连接错误", JOptionPane.ERROR_MESSAGE);
             } catch (NumberFormatException e) {
-                JOptionPane.showMessageDialog(null, "端口须为数字", "连接错误",
+                JOptionPane.showMessageDialog(null, "端口须为 1~65535 的整数", "连接错误",
                         JOptionPane.ERROR_MESSAGE);
             }
         }

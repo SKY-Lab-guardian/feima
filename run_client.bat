@@ -1,6 +1,5 @@
 @echo off
-rem 启动患者端图形客户端
-rem   用法：run_client.bat [host] [port]
 setlocal
 cd /d "%~dp0"
-java -cp out fh.client.ClientMain %*
+java -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai -cp "out;lib/*" fh.client.ClientMain %*
+exit /b %errorlevel%

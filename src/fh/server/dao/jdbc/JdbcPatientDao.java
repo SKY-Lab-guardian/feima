@@ -7,6 +7,7 @@ import fh.server.dao.PatientDao;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLIntegrityConstraintViolationException;
 
 /** 患者 DAO 的 MySQL 实现。 */
 public class JdbcPatientDao implements PatientDao {
@@ -33,6 +34,8 @@ public class JdbcPatientDao implements PatientDao {
                 ps.setString(6, p.getGender());
                 ps.setString(7, p.getStatus() == null ? Patient.STATUS_NORMAL : p.getStatus());
                 ps.executeUpdate();
+            } catch (SQLIntegrityConstraintViolationException duplicate) {
+                throw new BusinessException(BusinessException.ERR_CONFLICT, "患者ID或身份证号已注册");
             } finally {
                 ps.close();
             }
@@ -97,7 +100,7 @@ public class JdbcPatientDao implements PatientDao {
         try {
             // R13：UPDATE 语句不包含 id_card 与 id
             PreparedStatement ps = c.prepareStatement(
-                    "UPDATE patient SET name = ?, pwd = ?, phone = ?, gender = ? WHERE id = ?");
+                    "UPDATE patient SET name = ?, pwd = ?, phone = ?, gender = ? WHERE id = ? AND status = '正常'");
             try {
                 ps.setString(1, p.getName());
                 ps.setString(2, p.getPwd());
@@ -122,40 +125,40 @@ public class JdbcPatientDao implements PatientDao {
         try {
             c.setAutoCommit(false);
             try {
-                // 连带取消未完成预约
-                PreparedStatement ps1 = c.prepareStatement(
-                        "UPDATE appointment SET status = '已取消' WHERE patient_id = ? AND status = '已预约'");
-                try {
-                    ps1.setString(1, id);
-                    ps1.executeUpdate();
-                } finally {
-                    ps1.close();
-                }
-
-                // 软删除：置为已注销
-                PreparedStatement ps2 = c.prepareStatement(
-                        "UPDATE patient SET status = '已注销' WHERE id = ?");
-                try {
-                    ps2.setString(1, id);
-                    int rows = ps2.executeUpdate();
-                    if (rows == 0) {
-                        throw new BusinessException(BusinessException.ERR_NOT_FOUND, "患者不存在");
+                // 先锁患者，串行化同一患者的注销和预约操作。
+                try (PreparedStatement patient = c.prepareStatement(
+                        "UPDATE patient SET status = '已注销' WHERE id = ? AND status = '正常'")) {
+                    patient.setString(1, id);
+                    if (patient.executeUpdate() != 1) {
+                        throw new BusinessException(BusinessException.ERR_FORBIDDEN, "账号不可用");
                     }
-                } finally {
-                    ps2.close();
+                }
+                try (PreparedStatement booked = c.prepareStatement(
+                        "SELECT schedule_id FROM appointment WHERE patient_id = ? "
+                        + "AND status = '已预约' ORDER BY schedule_id FOR UPDATE");
+                     PreparedStatement release = c.prepareStatement(
+                        "UPDATE schedule SET remain = remain + 1 WHERE id = ? AND remain < capacity")) {
+                    booked.setString(1, id);
+                    try (ResultSet rows = booked.executeQuery()) {
+                        while (rows.next()) {
+                            release.setLong(1, rows.getLong(1));
+                            if (release.executeUpdate() != 1) {
+                                throw new BusinessException(BusinessException.ERR_CONFLICT, "排班余量异常，注销已撤销");
+                            }
+                        }
+                    }
+                }
+                try (PreparedStatement cancel = c.prepareStatement(
+                        "UPDATE appointment SET status = '已取消' WHERE patient_id = ? AND status = '已预约'")) {
+                    cancel.setString(1, id);
+                    cancel.executeUpdate();
                 }
                 c.commit();
             } catch (Exception e) {
-                try {
-                    c.rollback();
-                } catch (Exception ignored) {
-                }
+                c.rollback();
                 throw e;
             } finally {
-                try {
-                    c.setAutoCommit(true);
-                } catch (Exception ignored) {
-                }
+                c.setAutoCommit(true);
             }
         } finally {
             pool.release(c);

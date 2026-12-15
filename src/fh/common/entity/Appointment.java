@@ -20,6 +20,11 @@ public class Appointment {
     public Appointment() {
     }
 
+    /** R9：内部自增主键在接口和界面上统一显示为 12 位。 */
+    public String getAppointmentNumber() {
+        return String.format(java.util.Locale.ROOT, "%012d", id);
+    }
+
     public long getId() {
         return id;
     }

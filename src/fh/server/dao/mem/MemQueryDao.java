@@ -67,19 +67,19 @@ public class MemQueryDao implements QueryDao {
 
     @Override
     public List<Schedule> listSchedules(String doctorId) throws Exception {
+        synchronized (store) {
+            return listSchedulesSnapshot(doctorId);
+        }
+    }
+
+    private List<Schedule> listSchedulesSnapshot(String doctorId) {
         LocalDate today = LocalDate.now();
         List<Schedule> list = new ArrayList<Schedule>();
         for (Schedule sc : store.schedules) {
             if (!doctorId.equals(sc.getDoctorId())) {
                 continue;
             }
-            LocalDate d;
-            try {
-                d = LocalDate.parse(sc.getSchedDate());
-            } catch (Exception e) {
-                continue;
-            }
-            if (d.isBefore(today)) {
+            if (LocalDate.parse(sc.getSchedDate()).isBefore(today)) {
                 continue;
             }
             list.add(copy(sc));
@@ -99,18 +99,20 @@ public class MemQueryDao implements QueryDao {
 
     @Override
     public List<Appointment> listAppointments(String patientId) throws Exception {
+        synchronized (store) {
+            return listAppointmentsSnapshot(patientId);
+        }
+    }
+
+    private List<Appointment> listAppointmentsSnapshot(String patientId) {
         List<Appointment> list = new ArrayList<Appointment>();
         for (Appointment a : store.appointments) {
             if (patientId.equals(a.getPatientId())) {
                 list.add(copy(a));
             }
         }
-        Collections.sort(list, new Comparator<Appointment>() {
-            @Override
-            public int compare(Appointment a, Appointment b) {
-                return Long.compare(a.getId(), b.getId());
-            }
-        });
+        list.sort(Comparator.comparing(Appointment::getSchedDate)
+                .thenComparing(Appointment::getPeriod).thenComparingLong(Appointment::getId));
         return list;
     }
 

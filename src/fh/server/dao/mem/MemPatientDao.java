@@ -3,7 +3,13 @@ package fh.server.dao.mem;
 import fh.common.BusinessException;
 import fh.common.entity.Appointment;
 import fh.common.entity.Patient;
+import fh.common.entity.Schedule;
 import fh.server.dao.PatientDao;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /** 患者 DAO 的内存实现。 */
 public class MemPatientDao implements PatientDao {
@@ -16,56 +22,80 @@ public class MemPatientDao implements PatientDao {
 
     @Override
     public void insert(Patient p) throws Exception {
-        Patient copy = copy(p);
-        // putIfAbsent 原子判重，配合并发注册测试
-        if (store.patients.putIfAbsent(p.getId(), copy) != null) {
-            throw new BusinessException(BusinessException.ERR_CONFLICT, "患者ID已存在");
-        }
-    }
-
-    @Override
-    public Patient findById(String id) throws Exception {
-        Patient p = store.patients.get(id);
-        return p == null ? null : copy(p);
-    }
-
-    @Override
-    public Patient findByIdCard(String idCard) throws Exception {
-        for (Patient p : store.patients.values()) {
-            if (p.getIdCard() != null && p.getIdCard().equals(idCard)) {
-                return copy(p);
+        synchronized (store) {
+            if (store.patients.containsKey(p.getId()) || findByIdCard(p.getIdCard()) != null) {
+                throw new BusinessException(BusinessException.ERR_CONFLICT, "患者ID或身份证号已注册");
             }
+            store.patients.put(p.getId(), copy(p));
         }
-        return null;
     }
 
     @Override
-    public void update(Patient p) throws Exception {
-        Patient old = store.patients.get(p.getId());
-        if (old == null) {
+    public Patient findById(String id) {
+        synchronized (store) {
+            Patient p = store.patients.get(id);
+            return p == null ? null : copy(p);
+        }
+    }
+
+    @Override
+    public Patient findByIdCard(String idCard) {
+        synchronized (store) {
+            for (Patient p : store.patients.values()) {
+                if (idCard.equalsIgnoreCase(p.getIdCard())) {
+                    return copy(p);
+                }
+            }
+            return null;
+        }
+    }
+
+    @Override
+    public void update(Patient p) throws BusinessException {
+        synchronized (store) {
+            Patient old = activePatient(p.getId());
+            old.setName(p.getName());
+            old.setPwd(p.getPwd());
+            old.setPhone(p.getPhone());
+            old.setGender(p.getGender());
+        }
+    }
+
+    @Override
+    public void cancel(String id) throws BusinessException {
+        synchronized (store) {
+            Patient patient = activePatient(id);
+            // 所有排班检查通过后再写入，避免中途失败留下部分修改。
+            Map<Long, Schedule> schedules = new HashMap<>();
+            for (Schedule schedule : store.schedules) {
+                schedules.put(schedule.getId(), schedule);
+            }
+            List<Appointment> booked = new ArrayList<>();
+            Map<Schedule, Integer> refunds = new HashMap<>();
+            for (Appointment a : store.appointments) {
+                if (id.equals(a.getPatientId()) && Appointment.STATUS_BOOKED.equals(a.getStatus())) {
+                    Schedule sc = schedules.get(a.getScheduleId());
+                    if (sc == null || refunds.merge(sc, 1, Integer::sum) > sc.getCapacity() - sc.getRemain()) {
+                        throw new BusinessException(BusinessException.ERR_CONFLICT, "排班余量异常，注销已撤销");
+                    }
+                    booked.add(a);
+                }
+            }
+            refunds.forEach((sc, count) -> sc.setRemain(sc.getRemain() + count));
+            booked.forEach(a -> a.setStatus(Appointment.STATUS_CANCELLED));
+            patient.setStatus(Patient.STATUS_CANCELLED);
+        }
+    }
+
+    private Patient activePatient(String id) throws BusinessException {
+        Patient patient = store.patients.get(id);
+        if (patient == null) {
             throw new BusinessException(BusinessException.ERR_NOT_FOUND, "患者不存在");
         }
-        // R13：只更新 name/pwd/phone/gender
-        old.setName(p.getName());
-        old.setPwd(p.getPwd());
-        old.setPhone(p.getPhone());
-        old.setGender(p.getGender());
-    }
-
-    @Override
-    public void cancel(String id) throws Exception {
-        Patient old = store.patients.get(id);
-        if (old == null) {
-            throw new BusinessException(BusinessException.ERR_NOT_FOUND, "患者不存在");
+        if (Patient.STATUS_CANCELLED.equals(patient.getStatus())) {
+            throw new BusinessException(BusinessException.ERR_FORBIDDEN, "账号已注销");
         }
-        // 软删除：标记已注销
-        old.setStatus(Patient.STATUS_CANCELLED);
-        // 连带取消预约
-        for (Appointment a : store.appointments) {
-            if (id.equals(a.getPatientId()) && Appointment.STATUS_BOOKED.equals(a.getStatus())) {
-                a.setStatus(Appointment.STATUS_CANCELLED);
-            }
-        }
+        return patient;
     }
 
     private static Patient copy(Patient p) {

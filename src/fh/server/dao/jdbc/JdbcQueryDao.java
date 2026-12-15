@@ -15,6 +15,9 @@ import java.util.List;
 /** 查询 DAO 的 MySQL 实现。 */
 public class JdbcQueryDao implements QueryDao {
 
+    // 维持患者端的 period 返回列，数据库按 TIME 排序和判重。
+    private static final String PERIOD = "CONCAT(TIME_FORMAT(s.start_time, '%H:%i'), '-', "
+            + "TIME_FORMAT(s.end_time, '%H:%i')) AS period";
     private final ConnectionPool pool;
 
     public JdbcQueryDao(ConnectionPool pool) {
@@ -131,9 +134,9 @@ public class JdbcQueryDao implements QueryDao {
         Connection c = pool.getConnection();
         try {
             PreparedStatement ps = c.prepareStatement(
-                    "SELECT id, doctor_id, dept_id, sched_date, period, capacity, remain "
-                    + "FROM schedule WHERE doctor_id = ? AND sched_date >= CURDATE() "
-                    + "ORDER BY sched_date, period");
+                    "SELECT id, doctor_id, dept_id, sched_date, " + PERIOD + ", capacity, remain "
+                    + "FROM schedule s WHERE doctor_id = ? AND sched_date >= CURDATE() "
+                    + "ORDER BY sched_date, start_time");
             try {
                 ps.setString(1, doctorId);
                 ResultSet rs = ps.executeQuery();
@@ -168,13 +171,13 @@ public class JdbcQueryDao implements QueryDao {
         try {
             PreparedStatement ps = c.prepareStatement(
                     "SELECT a.id, a.patient_id, a.schedule_id, s.doctor_id, "
-                    + "d.name AS doctor_name, dep.name AS dept_name, s.sched_date, s.period, "
+                    + "d.name AS doctor_name, dep.name AS dept_name, s.sched_date, " + PERIOD + ", "
                     + "a.status, a.create_time "
                     + "FROM appointment a "
                     + "JOIN schedule s ON a.schedule_id = s.id "
                     + "JOIN doctor d ON s.doctor_id = d.id "
                     + "JOIN department dep ON s.dept_id = dep.id "
-                    + "WHERE a.patient_id = ? ORDER BY s.sched_date, s.period");
+                    + "WHERE a.patient_id = ? ORDER BY s.sched_date, s.start_time, a.id");
             try {
                 ps.setString(1, patientId);
                 ResultSet rs = ps.executeQuery();

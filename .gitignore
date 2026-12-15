@@ -11,3 +11,6 @@ sources.txt
 # 系统文件
 Thumbs.db
 .DS_Store
+
+# 本地运行时依赖，获取方式见 README
+lib/*.jar

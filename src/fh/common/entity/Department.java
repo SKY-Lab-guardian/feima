@@ -15,6 +15,11 @@ public class Department {
         this.description = description;
     }
 
+    @Override
+    public String toString() {
+        return name;
+    }
+
     public int getId() {
         return id;
     }

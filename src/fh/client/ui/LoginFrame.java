@@ -262,7 +262,7 @@ public class LoginFrame extends JFrame {
     // ---- 样式辅助 ----
 
     private Font font(int style, int size) {
-        return new Font("微软雅黑", style, size);
+        return new Font(Font.DIALOG, style, size);
     }
 
     private JLabel label(String text) {

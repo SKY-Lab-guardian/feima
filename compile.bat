@@ -1,19 +1,13 @@
 @echo off
-rem 编译整个项目（JDK 8/11/17 均可，指定 --release 8）
-setlocal enabledelayedexpansion
+setlocal
 cd /d "%~dp0"
 if not exist out mkdir out
-if exist sources.txt del sources.txt
-for /r src %%f in (*.java) do (
-  set "p=%%f"
-  echo "!p:\=/!">> sources.txt
-)
-javac --release 8 -encoding UTF-8 -d out @sources.txt
-set RC=%ERRORLEVEL%
-del sources.txt
-if not %RC%==0 (
-  echo [compile failed]
-  exit /b %RC%
-)
-echo [compile success] output dir: out
+rem Write relative paths with forward slashes for the javac argument file.
+call :sources src > out\sources.txt
+javac --release 8 -encoding UTF-8 -cp "lib/*" -d out @out/sources.txt
+exit /b %errorlevel%
+
+:sources
+for %%F in ("%~1\*.java") do echo "%~2%~nx1/%%~nxF"
+for /d %%D in ("%~1\*") do call :sources "%%D" "%~2%~nx1/"
 exit /b 0

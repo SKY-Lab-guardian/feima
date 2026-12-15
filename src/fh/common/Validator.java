@@ -224,7 +224,7 @@ public final class Validator {
         }
         String n = normalizeGender(gender);
         if (!"M".equals(n) && !"F".equals(n)) {
-            return "只能填 M";
+            return "只能填 M 或 F";
         }
         return null;
     }
