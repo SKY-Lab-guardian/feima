@@ -51,6 +51,7 @@ public final class Protocol {
         } catch (EOFException e) {
             return null;
         }
+        if (len < 0 || len > 12 * 1024 * 1024) throw new IOException("消息长度超出范围");
         byte[] buf = new byte[len];
         dis.readFully(buf);
         return buf;

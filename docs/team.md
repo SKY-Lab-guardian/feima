@@ -2,6 +2,17 @@
 
 [运行方法](../README.md) · [数据库脚本](../sql/hospital.sql) · [协议实现](../src/fh/common/Protocol.java) · [服务端分发](../src/fh/server/ClientHandler.java)
 
+## 2026-12-15 联调进度
+
+**模块三 P5、P6 已实现。** 医院端入口为 `fh.client.HospitalClientMain`，包括医生管理、排班管理和 XLS 批量导入。内存模式与 MySQL 均已通过双客户端 Socket 联调。查看 [运行命令](../README.md)、[测试记录与报告插图](hospital.md)、[导入样例](../examples/)。统计与导出页面仍由模块四接入。
+
+| 负责人 | 拉取后需要做的事 |
+|---|---|
+| 组长 | 复用 `Session.isAdmin()` 和 `ADMIN_LOGIN`。在 `ClientHandler` 现有患者分发区接入 `BOOK`、`CANCEL_APPOINTMENT`，不要复用注销账号的 `CANCEL`。预约时锁定目标排班并重新核对医生仍在职、时间和余量，避免使用患者界面旧值。部署 JDBC 时设置 `FEIMA_ADMIN_PASS` |
+| 王炳凡 | `DOCTOR_LIST` 现在也按医生 ID 搜索，返回列顺序不变。导入后点击「查询医生」并重新选中医生刷新排班。挂号按钮需保存 `SCHEDULE_LIST` 第 0 列的排班 ID |
+| 李思睿 | 医生、排班和导入已完成，见 `fh.server.hospital`、`fh.client.ui.hospital`、`HospitalTest`。等预约业务合并后补测管理员缩容与患者抢号同时发生的场景 |
+| 徐可欣 | 已有分钟排班库先备份，选中目标库后执行一次 [upgrade_hospital.sql](../sql/upgrade_hospital.sql)。新库只用 `hospital.sql`。统计页面可在 `HospitalPanel` 第三个选项卡之后添加，管理命令在服务端校验管理员身份后分发。历史统计保留停用医生，按 `schedule.dept_id` 统计 |
+
 ## 四位负责人先看这里
 
 分工表示各自牵头的验收事项，可跨模块协作。公共接口调整时在同一个改动里同步本文、调用方、两套 DAO 及测试，提前告诉受影响的同学。
@@ -26,26 +37,35 @@
 | `LOGOUT` | 无 | 退出登录，保留账号及预约 |
 | `CANCEL` | `pwd,force=Y` | **注销患者账号**，取消其已预约记录并归还号源，保留历史 |
 | `DEPT_LIST` | 无 | `id,name,description` |
-| `DOCTOR_LIST` | `deptId` 省略或 0 表示全部，`keyword` 匹配姓名或专长 | `id,name,title,specialty,deptId,deptName` |
+| `DOCTOR_LIST` | `deptId` 省略或 0 表示全部，`keyword` 匹配编号、姓名或专长 | `id,name,title,specialty,deptId,deptName` |
 | `SCHEDULE_LIST` | `doctorId` | `id,doctorId,deptId,schedDate,period,capacity,remain`，从今天起，含满号排班 |
 | `MY_APPOINTMENTS` | 无 | `id,doctorId,doctorName,deptName,schedDate,period,status,createTime`，首列为 12 位预约号 |
 
 错误码沿用 `BusinessException`。400 输入格式、401 认证失败、403 禁止操作、404 记录不存在、409 冲突、440 未登录或会话失效、500 服务端错误。服务端负责最终校验，界面提示可修正原因。不要把数据库异常、密码和完整证件号输出到日志。
 
-## 后续接口约定（尚未实现）
+### 医院管理端已实现的接口
+
+除登录和公共查询外，以下命令都要求当前连接为管理员。`LOGOUT` 或断开连接会清除身份。登录患者和管理员互斥，`Session.isValid()` 专指已登录患者。
+
+| 命令 | 请求与结果 |
+|---|---|
+| `ADMIN_LOGIN` | `id=admin,pwd`。内存演示默认密码 `demo1234`，`FEIMA_ADMIN_PASS` 可覆盖。JDBC 必须由服务端设置该变量才能启用 |
+| `DOCTOR_ADD` / `DOCTOR_UPDATE` | `id,name,deptId,title,specialty,pwd`。编号不变，更新时空密码保持原值。有排班时禁止换科。医生密码只存加盐摘要，旧记录允许为空，公共查询不返回该字段 |
+| `DOCTOR_DELETE` | `id`。有待就诊预约时拒绝。存在历史预约或往日排班则停用，保留关联。只有未关联的未来或当天排班时需先清理排班，无关联才物理删除 |
+| `SCHEDULE_ADD` / `SCHEDULE_UPDATE` | `doctorId,schedDate,startTime,endTime,capacity`，更新另传 `id`。科室取自医生，返回 `id,remain`。更新不得换医生，已有任何预约记录不得改期，允许在已占用量以上调容量 |
+| `SCHEDULE_DELETE` | 只传排班 `id`。已有预约记录或已过日期时拒绝 |
+| `HOSPITAL_PREVIEW` / `HOSPITAL_IMPORT` | `content` 传 XLS 文件的 Base64，文件上限 2 MiB，两表合计最多 500 条。预览不写库，确认重新校验相同文件。成功消息含医生数与排班数，每行返回工作表、行号、医生 ID、姓名、科室或日期、职称或时段、专长或号源。行错误返回 400 和多条 `工作表,行号,错误字段及原因` |
+
+医生 ID 为 8 位文本，姓名最多 20 字，科室最多 30 字，职称最多 20 字，专长最多 200 字，密码至少 4 位。`doctor.active=0` 仅从医生列表及可用排班中过滤，保留历史关联。
+
+使用 JXL 读取 `.xls`。工作表 **医生信息** 的表头依次为 `医生ID、姓名、密码、科室、职称、专长`，**医生排班** 为 `医生ID、排班日期、开始时间、结束时间、总号源`。可单独导入任一表，排班允许引用本批新医生或已有医生。科室必须存在，预览隐藏密码。先校验重复编号、日期、引用及冲突，确认时在同一事务重新检查，任意一项失败整批回滚。
+
+### 仍待接入的接口
 
 | 命令 | 输入与责任 |
 |---|---|
-| `BOOK` / `CANCEL_APPOINTMENT` | `scheduleId` / `appointmentId`。从会话取患者身份，成功后返回预约号、状态和剩余量。取消截止时间由组长在实现前明确并补边界测试 |
-| `ADMIN_LOGIN` | `id,pwd`。管理员与医生分开，服务端逐项检查管理员权限，患者端不可写排班 |
-| `DOCTOR_ADD` / `DOCTOR_UPDATE` / `DOCTOR_DELETE` | `id,name,deptId,title,specialty,pwd`，更新时空密码保持原值，删除仅传 `id`。查询复用患者端的科室及医生接口 |
-| `SCHEDULE_ADD` / `SCHEDULE_UPDATE` / `SCHEDULE_DELETE` | `doctorId,schedDate,startTime,endTime,capacity`，更新另传 `id`，删除仅传 `id`。科室由医生确定，剩余量由服务端计算 |
-| `HOSPITAL_IMPORT` | `content` 为 XLS 文件内容的 Base64，服务端解析、校验并一次提交。返回新增医生数、排班数，失败反馈工作表、行号、列名和原因 |
-| `APPOINTMENT_EXPORT` / `MONTHLY_REPORT` | 起止日期 `from,to` / 月份 `month`（yyyy-MM）。服务端返回文件名和 Base64 内容，客户端选择本机保存位置 |
-
-医院端规划为医生管理、排班管理、批量导入、统计与导出四页。医生 ID 为 8 位文本，姓名最多 20 字，科室最多 30 字，专长最多 200 字，密码至少 4 位。医生密码字段与停用状态由模块三、四在管理功能接入时一起迁移，不将密码加入公共 `Doctor` 查询结果。
-
-使用 JXL 读取 `.xls`。工作表 **医生信息** 的表头依次为 `医生ID、姓名、密码、科室、职称、专长`，**医生排班** 为 `医生ID、排班日期、开始时间、结束时间、总号源`。可单独导入任一表，排班允许引用本批新医生或已有医生。科室必须存在，预览隐藏密码。先校验重复编号、日期、引用及冲突，确认时在同一事务重新检查，任意一项失败整批回滚。
+| `BOOK` / `CANCEL_APPOINTMENT` | `scheduleId` / `appointmentId`。从会话取患者身份，成功后返回预约号、状态和剩余量。取消截止时间由组长明确并补边界测试 |
+| `APPOINTMENT_EXPORT` / `MONTHLY_REPORT` | 起止日期 `from,to` / 月份 `month`（yyyy-MM）。服务端返回文件名和 Base64 内容，客户端选择本机保存位置。单帧上限 12 MiB |
 
 ## 数据库与升级
 

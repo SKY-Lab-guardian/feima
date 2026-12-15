@@ -38,6 +38,7 @@ public class TestRunner {
         testQueryService();
         testCancellation();
         testConfig();
+        passed += HospitalTest.memory();
         System.out.println();
         System.out.println("========== 测试结果: 通过 " + passed + "，失败 " + failed + " ==========");
         if (failed > 0) {
