@@ -1,6 +1,5 @@
 package fh.client.ui;
 
-import fh.common.Protocol;
 import fh.common.Response;
 
 import javax.swing.BorderFactory;
@@ -25,7 +24,7 @@ public class AppointmentPanel extends JPanel {
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
         model = new DefaultTableModel(
-                new Object[]{"预约日期", "时段", "医生", "科室", "状态"}, 0) {
+                new Object[]{"预约号", "预约日期", "时段", "医生", "科室", "状态"}, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
@@ -33,6 +32,7 @@ public class AppointmentPanel extends JPanel {
         };
         JTable table = new JTable(model);
         table.setAutoCreateRowSorter(true);
+        table.getColumnModel().getColumn(0).setPreferredWidth(120);
         JScrollPane sp = new JScrollPane(table);
         sp.setBorder(BorderFactory.createTitledBorder("我的预约记录"));
         add(sp, BorderLayout.CENTER);
@@ -52,7 +52,7 @@ public class AppointmentPanel extends JPanel {
         if (resp != null && resp.isOk()) {
             for (String[] rec : resp.getRecords()) {
                 // id, doctorId, doctorName, deptName, schedDate, period, status, createTime
-                model.addRow(new Object[]{rec[4], rec[5], rec[2], rec[3], rec[6]});
+                model.addRow(new Object[]{rec[0], rec[4], rec[5], rec[2], rec[3], rec[6]});
             }
         }
     }

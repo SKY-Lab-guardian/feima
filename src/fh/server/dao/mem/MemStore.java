@@ -51,7 +51,7 @@ public class MemStore {
         long sid = 1;
         for (Doctor d : s.doctors.values()) {
             for (int day = 0; day < 14; day++) {
-                String period = (day % 2 == 0) ? "上午" : "下午";
+                String period = (day % 2 == 0) ? "08:00-08:30" : "14:00-14:30";
                 s.schedules.add(new Schedule(sid++, d.getId(), d.getDeptId(),
                         today.plusDays(day).format(fmt), period, 20, 20));
             }
@@ -89,6 +89,7 @@ public class MemStore {
             }
         }
         if (sc != null) {
+            sc.setRemain(sc.getRemain() - 1);
             a.setDoctorId(sc.getDoctorId());
             a.setSchedDate(sc.getSchedDate());
             a.setPeriod(sc.getPeriod());

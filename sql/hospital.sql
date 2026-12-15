@@ -1,5 +1,7 @@
 -- 飞马星球医院预约挂号微系统 · 患者端
--- 建库建表 + 种子数据
+-- 仅用于空白演示库，不能用于升级旧库。
+SET NAMES utf8mb4;
+SET time_zone = '+08:00';
 -- 执行方式：mysql -u root -p < hospital.sql
 
 CREATE DATABASE IF NOT EXISTS feima_hospital
@@ -9,7 +11,7 @@ CREATE DATABASE IF NOT EXISTS feima_hospital
 USE feima_hospital;
 
 -- 科室表
-CREATE TABLE IF NOT EXISTS department (
+CREATE TABLE department (
   id          INT          NOT NULL AUTO_INCREMENT,
   name        VARCHAR(30)  NOT NULL,
   description VARCHAR(200) DEFAULT NULL,
@@ -17,18 +19,18 @@ CREATE TABLE IF NOT EXISTS department (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 医生表
-CREATE TABLE IF NOT EXISTS doctor (
+CREATE TABLE doctor (
   id        CHAR(8)      NOT NULL,
   dept_id   INT          NOT NULL,
   name      VARCHAR(20)  NOT NULL,
   title     VARCHAR(20)  DEFAULT NULL,
   specialty VARCHAR(200) DEFAULT NULL,
   PRIMARY KEY (id),
-  KEY idx_dept (dept_id)
+  FOREIGN KEY (dept_id) REFERENCES department(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 患者表
-CREATE TABLE IF NOT EXISTS patient (
+CREATE TABLE patient (
   id      CHAR(10)     NOT NULL,
   name    VARCHAR(20)  NOT NULL,
   pwd     VARCHAR(50)  NOT NULL,
@@ -41,28 +43,36 @@ CREATE TABLE IF NOT EXISTS patient (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 排班表
-CREATE TABLE IF NOT EXISTS schedule (
+CREATE TABLE schedule (
   id         BIGINT      NOT NULL AUTO_INCREMENT,
   doctor_id  CHAR(8)     NOT NULL,
   dept_id    INT         NOT NULL,
   sched_date DATE        NOT NULL,
-  period     VARCHAR(10) NOT NULL,
+  start_time TIME        NOT NULL,
+  end_time   TIME        NOT NULL,
   capacity   INT         NOT NULL DEFAULT 20,
   remain     INT         NOT NULL DEFAULT 20,
   PRIMARY KEY (id),
-  KEY idx_doctor_date (doctor_id, sched_date)
+  UNIQUE KEY uk_doctor_slot (doctor_id, sched_date, start_time),
+  FOREIGN KEY (doctor_id) REFERENCES doctor(id),
+  FOREIGN KEY (dept_id) REFERENCES department(id),
+  CHECK (capacity > 0 AND remain BETWEEN 0 AND capacity),
+  CHECK (start_time >= '00:00:00' AND end_time < '24:00:00'
+         AND MINUTE(start_time) IN (0, 30) AND SECOND(start_time) = 0
+         AND TIME_TO_SEC(end_time) - TIME_TO_SEC(start_time) = 1800)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 预约表
-CREATE TABLE IF NOT EXISTS appointment (
+CREATE TABLE appointment (
   id          BIGINT       NOT NULL AUTO_INCREMENT,
   patient_id  CHAR(10)     NOT NULL,
   schedule_id BIGINT       NOT NULL,
   status      VARCHAR(10)  NOT NULL DEFAULT '已预约',
   create_time DATETIME     DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  KEY idx_patient (patient_id),
-  KEY idx_schedule (schedule_id)
+  FOREIGN KEY (patient_id) REFERENCES patient(id),
+  FOREIGN KEY (schedule_id) REFERENCES schedule(id),
+  CHECK (status IN ('已预约', '已取消', '已完成'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ---------- 种子数据 ----------
@@ -88,10 +98,11 @@ INSERT INTO patient (id, name, pwd, id_card, phone, gender) VALUES
   ('2023000002', '李四', '1234', '31010120020820002X', '13900139002', 'F');
 
 -- 84 条排班：6 医生 × 14 天（当天起）
-INSERT INTO schedule (doctor_id, dept_id, sched_date, period, capacity, remain)
+INSERT INTO schedule (doctor_id, dept_id, sched_date, start_time, end_time, capacity, remain)
 SELECT d.id, d.dept_id,
        DATE_ADD(CURDATE(), INTERVAL (n.day) DAY),
-       IF(n.day % 2 = 0, '上午', '下午'),
+       IF(n.day % 2 = 0, '08:00', '14:00'),
+       IF(n.day % 2 = 0, '08:30', '14:30'),
        20, 20
 FROM doctor d
 JOIN (SELECT 0 AS day UNION SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4
@@ -103,3 +114,6 @@ ORDER BY d.id, n.day;
 INSERT INTO appointment (patient_id, schedule_id, status) VALUES
   ('2023000001', 1, '已预约'),
   ('2023000002', 2, '已预约');
+
+-- 两条预约各占用一个号源，与内存演示数据一致。
+UPDATE schedule SET remain = capacity - 1 WHERE id IN (1, 2);

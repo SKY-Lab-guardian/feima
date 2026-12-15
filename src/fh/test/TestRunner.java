@@ -10,6 +10,7 @@ import fh.common.entity.Doctor;
 import fh.common.entity.Patient;
 import fh.common.entity.Schedule;
 import fh.server.Session;
+import fh.server.ServerConfig;
 import fh.server.dao.PatientDao;
 import fh.server.dao.QueryDao;
 import fh.server.dao.mem.MemPatientDao;
@@ -18,6 +19,8 @@ import fh.server.dao.mem.MemStore;
 import fh.server.service.PatientService;
 import fh.server.service.QueryService;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +36,8 @@ public class TestRunner {
         testProtocol();
         testPatientService();
         testQueryService();
+        testCancellation();
+        testConfig();
         System.out.println();
         System.out.println("========== 测试结果: 通过 " + passed + "，失败 " + failed + " ==========");
         if (failed > 0) {
@@ -58,8 +63,14 @@ public class TestRunner {
         check("R6 密码过短", !Validator.checkPassword("123"));
         check("R7 姓名合法", Validator.checkName("张三"));
         check("R7 姓名超长", !Validator.checkName("这是一个超过二十个字符长度的姓名测试用例字符串"));
-        check("R8 年满10岁", Validator.checkAge("110101200301150016"));
-        check("R8 未满10岁", !Validator.checkAge("110101201801010013"));
+        check("R8 恰满10岁", Validator.checkAge(cardForAge(10)));
+        check("R8 未满10岁", !Validator.checkAge(cardForAge(9)));
+    }
+
+    private static String cardForAge(int age) {
+        String date = LocalDate.now().minusYears(age).format(DateTimeFormatter.BASIC_ISO_DATE);
+        String prefix = "110101" + date + "001";
+        return prefix + Validator.idCardCheckDigit(prefix);
     }
 
     // ---- 协议 ----
@@ -125,7 +136,7 @@ public class TestRunner {
             @Override
             public void run() throws Exception {
                 service.register("2023000005", "小七", "1234",
-                        "110101201901010010", "13700137005", "M");
+                        cardForAge(9), "13700137005", "M");
             }
         }, BusinessException.ERR_BAD_REQUEST);
 
@@ -233,6 +244,51 @@ public class TestRunner {
                 service.myAppointments(new Session());
             }
         }, BusinessException.ERR_SESSION);
+    }
+
+    private static void testCancellation() throws Exception {
+        MemStore store = MemStore.seed();
+        MemPatientDao patients = new MemPatientDao(store);
+        PatientService service = new PatientService(patients);
+        Session user = new Session("2023000001");
+        Schedule first = store.schedules.get(0);
+        Schedule second = store.schedules.get(1);
+        check("预约号补齐12位", "000000000001".equals(store.appointments.get(0).getAppointmentNumber()));
+        check("演示预约已扣号", first.getRemain() == 19 && second.getRemain() == 19);
+        check("分钟排班", "08:00-08:30".equals(first.getPeriod()));
+        expectError(service, "密码错误不注销", () -> service.cancel(user, "4321", "Y"), 401);
+        check("未注销时保持号源", first.getRemain() == 19 && user.isValid());
+        // 同一患者另有一条损坏的排班，整次注销应失败，不能先回补第一条。
+        Appointment other = store.appointments.get(1);
+        other.setPatientId(user.getPatientId());
+        second.setRemain(20);
+        expectError(service, "余量异常拒绝注销", () -> service.cancel(user, "1234", "Y"), 409);
+        check("注销失败保留账号、预约和余量", user.isValid() && first.getRemain() == 19
+                && Patient.STATUS_NORMAL.equals(patients.findById(user.getPatientId()).getStatus())
+                && Appointment.STATUS_BOOKED.equals(store.appointments.get(0).getStatus()));
+        other.setPatientId("2023000002");
+        second.setRemain(19);
+        service.cancel(user, "1234", "Y");
+        check("注销只归还本人号源", first.getRemain() == 20 && second.getRemain() == 19);
+        check("保留取消记录", Appointment.STATUS_CANCELLED.equals(store.appointments.get(0).getStatus()));
+        expectError(service, "重复注销不重复归还", () -> patients.cancel("2023000001"), 403);
+        check("余量不超过容量", first.getRemain() == first.getCapacity());
+        store.appointments.get(1).setStatus(Appointment.STATUS_DONE);
+        patients.cancel("2023000002");
+        check("已完成不回补", second.getRemain() == 19
+                && Appointment.STATUS_DONE.equals(store.appointments.get(1).getStatus()));
+        QueryService queries = new QueryService(new MemQueryDao(store));
+        expectError(queries, "非法科室不应查出全部", () -> queries.doctorList("abc", ""), 400);
+    }
+
+    private static void testConfig() {
+        ServerConfig named = new ServerConfig(new String[]{"--mode=jdbc", "--port=8123",
+                "--jdbc-url=jdbc:mysql://localhost/demo", "--db-user=demo", "--db-pass=abc"});
+        check("命名参数不被位置参数覆盖", named.port == 8123 && "demo".equals(named.jdbcUser)
+                && "abc".equals(named.jdbcPassword) && "jdbc:mysql://localhost/demo".equals(named.jdbcUrl));
+        ServerConfig legacy = new ServerConfig(new String[]{"8124", "jdbc:test", "demo", "abc"});
+        check("兼容旧位置参数", legacy.port == 8124 && "jdbc:test".equals(legacy.jdbcUrl)
+                && "demo".equals(legacy.jdbcUser) && "abc".equals(legacy.jdbcPassword));
     }
 
     // ---- 辅助 ----

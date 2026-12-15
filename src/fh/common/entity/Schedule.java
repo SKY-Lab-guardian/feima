@@ -6,7 +6,7 @@ public class Schedule {
     private String doctorId; // 8 位
     private int deptId;
     private String schedDate; // yyyy-MM-dd
-    private String period;    // 上午/下午
+    private String period;    // HH:mm-HH:mm
     private int capacity;
     private int remain;
 

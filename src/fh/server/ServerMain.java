@@ -38,7 +38,12 @@ public class ServerMain {
             queryDao = new MemQueryDao(store);
             System.out.println("使用内存演示数据（无需数据库）");
         } else {
-            System.out.println("连接数据库: " + cfg.jdbcUrl);
+            try {
+                java.sql.DriverManager.getDriver(cfg.jdbcUrl);
+            } catch (java.sql.SQLException e) {
+                throw new IllegalStateException("请检查 JDBC 地址及 lib/mysql-connector-j-8.4.0.jar，"
+                        + "或用 --mode=memory 运行内存演示");
+            }
             pool = new ConnectionPool(cfg.jdbcUrl, cfg.jdbcUser, cfg.jdbcPassword, cfg.poolSize);
             patientDao = new JdbcPatientDao(pool);
             queryDao = new JdbcQueryDao(pool);

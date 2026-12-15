@@ -1,6 +1,6 @@
 package fh.client.ui;
 
-import fh.common.Protocol;
+import fh.common.entity.Department;
 import fh.common.Response;
 
 import javax.swing.BorderFactory;
@@ -16,8 +16,6 @@ import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -25,7 +23,7 @@ import java.util.Map;
 public class BrowsePanel extends JPanel {
 
     private final MainFrame frame;
-    private JComboBox<String> deptCombo;
+    private JComboBox<Department> deptCombo;
     private JTextField keywordField;
     private DefaultTableModel doctorModel;
     private DefaultTableModel scheduleModel;
@@ -48,8 +46,7 @@ public class BrowsePanel extends JPanel {
     private JPanel buildTop() {
         JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 6));
         top.add(new JLabel("科室:"));
-        deptCombo = new JComboBox<String>();
-        deptCombo.addItem("全部");
+        deptCombo = new JComboBox<Department>();
         top.add(deptCombo);
         top.add(new JLabel("关键字(姓名/专长):"));
         keywordField = new JTextField(14);
@@ -94,6 +91,8 @@ public class BrowsePanel extends JPanel {
         };
         JTable table = new JTable(scheduleModel);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        table.getColumnModel().getColumn(0).setPreferredWidth(105);
+        table.getColumnModel().getColumn(1).setPreferredWidth(115);
         JScrollPane sp = new JScrollPane(table);
         sp.setBorder(BorderFactory.createTitledBorder("排班信息"));
         return sp;
@@ -101,11 +100,11 @@ public class BrowsePanel extends JPanel {
 
     private void loadDepartments() {
         deptCombo.removeAllItems();
-        deptCombo.addItem("全部");
+        deptCombo.addItem(new Department(0, "全部", ""));
         Response resp = frame.request("DEPT_LIST", new LinkedHashMap<String, String>());
         if (resp != null && resp.isOk()) {
             for (String[] rec : resp.getRecords()) {
-                deptCombo.addItem(rec[1]);
+                deptCombo.addItem(new Department(Integer.parseInt(rec[0]), rec[1], rec[2]));
             }
         }
         loadDoctors();
@@ -114,11 +113,8 @@ public class BrowsePanel extends JPanel {
     private void loadDoctors() {
         doctorModel.setRowCount(0);
         scheduleModel.setRowCount(0);
-        String deptName = (String) deptCombo.getSelectedItem();
-        String deptId = "0";
-        if (deptName != null && !"全部".equals(deptName)) {
-            deptId = resolveDeptId(deptName);
-        }
+        Department department = (Department) deptCombo.getSelectedItem();
+        String deptId = String.valueOf(department.getId());
         Map<String, String> params = new LinkedHashMap<String, String>();
         params.put("deptId", deptId);
         params.put("keyword", keywordField.getText().trim());
@@ -129,18 +125,6 @@ public class BrowsePanel extends JPanel {
             }
             doctorCountLabel.setText("共 " + resp.getRecords().size() + " 位医生");
         }
-    }
-
-    private String resolveDeptId(String deptName) {
-        Response resp = frame.request("DEPT_LIST", new LinkedHashMap<String, String>());
-        if (resp != null && resp.isOk()) {
-            for (String[] rec : resp.getRecords()) {
-                if (deptName.equals(rec[1])) {
-                    return rec[0];
-                }
-            }
-        }
-        return "0";
     }
 
     private void loadSchedules(String doctorId) {

@@ -87,7 +87,8 @@ public class ClientHandler implements Runnable {
         } catch (BusinessException e) {
             return Response.error(e.getCode(), e.getMessage());
         } catch (Exception e) {
-            return Response.error(BusinessException.ERR_SERVER, "服务端异常：" + e.getMessage());
+            System.err.println("命令执行失败 " + cmd + " (" + e.getClass().getSimpleName() + ")");
+            return Response.error(BusinessException.ERR_SERVER, "服务端处理失败，请稍后重试");
         }
     }
 
@@ -165,7 +166,7 @@ public class ClientHandler implements Runnable {
         List<Appointment> list = queryService.myAppointments(session);
         Response r = Response.ok("OK");
         for (Appointment a : list) {
-            r.addRecord(String.valueOf(a.getId()), a.getDoctorId(), a.getDoctorName(),
+            r.addRecord(a.getAppointmentNumber(), a.getDoctorId(), a.getDoctorName(),
                     a.getDeptName(), a.getSchedDate(), a.getPeriod(), a.getStatus(),
                     a.getCreateTime() == null ? "" : a.getCreateTime());
         }
