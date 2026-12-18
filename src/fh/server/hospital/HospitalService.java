@@ -8,6 +8,7 @@ import fh.common.entity.Doctor;
 import fh.common.entity.Schedule;
 import fh.server.dao.HospitalDao;
 import fh.server.dao.HospitalDao.Records;
+import fh.server.report.ReportService;
 import fh.server.service.QueryService;
 
 import javax.crypto.SecretKeyFactory;
@@ -20,11 +21,17 @@ import java.util.*;
 public final class HospitalService {
     private final HospitalDao dao;
     private final QueryService queries;
+    private final ReportService reports;
     private final SecureRandom random = new SecureRandom();
 
     public HospitalService(HospitalDao dao, QueryService queries) {
+        this(dao, queries, null);
+    }
+
+    public HospitalService(HospitalDao dao, QueryService queries, ReportService reports) {
         this.dao = dao;
         this.queries = queries;
+        this.reports = reports;
     }
 
     public Response execute(String command, Map<String, String> fields) throws Exception {
@@ -77,7 +84,11 @@ public final class HospitalService {
                 // 科室查询在借用事务连接前完成，连接池大小为 1 时也能导入。
                 List<Department> departments = queries.deptList();
                 return dao.transaction(db -> importRows(db, departments, rows, command.equals("HOSPITAL_IMPORT")));
-            default: throw new BusinessException(400, "未知管理命令");
+            default:
+                if (reports != null && reports.handles(command)) {
+                    return reports.execute(command, fields);
+                }
+                throw new BusinessException(400, "未知管理命令");
         }
     }
 

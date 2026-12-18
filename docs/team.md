@@ -2,16 +2,16 @@
 
 [运行方法](../README.md) · [数据库脚本](../sql/hospital.sql) · [协议实现](../src/fh/common/Protocol.java) · [服务端分发](../src/fh/server/ClientHandler.java)
 
-## 2026-12-15 联调进度
+## 2026-12-18 联调进度
 
-**模块三 P5、P6 已实现。** 医院端入口为 `fh.client.HospitalClientMain`，包括医生管理、排班管理和 XLS 批量导入。内存模式与 MySQL 均已通过双客户端 Socket 联调。查看 [运行命令](../README.md)、[测试记录与报告插图](hospital.md)、[导入样例](../examples/)。统计与导出页面仍由模块四接入。
+**模块三 P5、P6 与模块四 P7、T1 已实现。** 医院端入口为 `fh.client.HospitalClientMain`，包括医生管理、排班管理、XLS 批量导入以及统计报表（预约 XLS 导出与月度 PDF 统计报告）。内存模式与 MySQL 双套 DAO 均已接入，`ConnectionPool` 已补充失效连接自动重连。查看 [运行命令](../README.md)、[模块三报告](hospital.md)、[模块四报告](report.md)、[导入样例](../examples/)。
 
 | 负责人 | 拉取后需要做的事 |
 |---|---|
 | 组长 | 复用 `Session.isAdmin()` 和 `ADMIN_LOGIN`。在 `ClientHandler` 现有患者分发区接入 `BOOK`、`CANCEL_APPOINTMENT`，不要复用注销账号的 `CANCEL`。预约时锁定目标排班并重新核对医生仍在职、时间和余量，避免使用患者界面旧值。部署 JDBC 时设置 `FEIMA_ADMIN_PASS` |
 | 王炳凡 | `DOCTOR_LIST` 现在也按医生 ID 搜索，返回列顺序不变。导入后点击「查询医生」并重新选中医生刷新排班。挂号按钮需保存 `SCHEDULE_LIST` 第 0 列的排班 ID |
 | 李思睿 | 医生、排班和导入已完成，见 `fh.server.hospital`、`fh.client.ui.hospital`、`HospitalTest`。等预约业务合并后补测管理员缩容与患者抢号同时发生的场景 |
-| 徐可欣 | 已有分钟排班库先备份，选中目标库后执行一次 [upgrade_hospital.sql](../sql/upgrade_hospital.sql)。新库只用 `hospital.sql`。统计页面可在 `HospitalPanel` 第三个选项卡之后添加，管理命令在服务端校验管理员身份后分发。历史统计保留停用医生，按 `schedule.dept_id` 统计 |
+| 徐可欣 | 已完成预约 XLS 导出、月度 PDF 报告、双套 `ReportDao`、`ReportPanel` 及 `ConnectionPool` 自愈校验，见 `fh.server.report`、`ReportTest`、[report.md](report.md)。无表结构变更，无需执行额外 SQL 迁移；鲲鹏 Linux 部署请确保已安装文泉驿或 Noto CJK 中文字体 |
 
 ## 四位负责人先看这里
 
@@ -55,6 +55,8 @@
 | `SCHEDULE_ADD` / `SCHEDULE_UPDATE` | `doctorId,schedDate,startTime,endTime,capacity`，更新另传 `id`。科室取自医生，返回 `id,remain`。更新不得换医生，已有任何预约记录不得改期，允许在已占用量以上调容量 |
 | `SCHEDULE_DELETE` | 只传排班 `id`。已有预约记录或已过日期时拒绝 |
 | `HOSPITAL_PREVIEW` / `HOSPITAL_IMPORT` | `content` 传 XLS 文件的 Base64，文件上限 2 MiB，两表合计最多 500 条。预览不写库，确认重新校验相同文件。成功消息含医生数与排班数，每行返回工作表、行号、医生 ID、姓名、科室或日期、职称或时段、专长或号源。行错误返回 400 和多条 `工作表,行号,错误字段及原因` |
+| `APPOINTMENT_EXPORT` | `from,to`（`yyyy-MM-dd`，`from ≤ to`，跨度不超过 366 天，单表最多 65535 条）。按 `schedule.sched_date` 导出全部状态预约明细（不含身份证号与手机号），返回 1 条记录 `fileName,base64`，编码后单帧不超过 12 MiB |
+| `MONTHLY_REPORT` | `month`（`yyyy-MM`）。按 `schedule.sched_date` 归属月份、按 `schedule.dept_id` 汇总各科室有效预约量及医生工作量（排除 `已取消`，保留已停用医生及 0 单科室/医生），返回 1 条记录 `fileName,base64`，编码后单帧不超过 12 MiB |
 
 医生 ID 为 8 位文本，姓名最多 20 字，科室最多 30 字，职称最多 20 字，专长最多 200 字，密码至少 4 位。`doctor.active=0` 仅从医生列表及可用排班中过滤，保留历史关联。
 
@@ -65,9 +67,10 @@
 | 命令 | 输入与责任 |
 |---|---|
 | `BOOK` / `CANCEL_APPOINTMENT` | `scheduleId` / `appointmentId`。从会话取患者身份，成功后返回预约号、状态和剩余量。取消截止时间由组长明确并补边界测试 |
-| `APPOINTMENT_EXPORT` / `MONTHLY_REPORT` | 起止日期 `from,to` / 月份 `month`（yyyy-MM）。服务端返回文件名和 Base64 内容，客户端选择本机保存位置。单帧上限 12 MiB |
 
 ## 数据库与升级
+
+- 模块四统计与导出直接基于现有 5 张表查询，**无表结构变更，无需新增 SQL 升级脚本**。
 
 - 患者 ID 为 10 位文本，医生 ID 为 8 位文本，保留前导零。预约内部主键 `appointment.id` 自增，协议和界面用左补零的 12 位十进制串。通过 `appointment.schedule_id` 关联医生、科室和日期。历史数据不能级联删除。
 - 医院业务日期按上海时间，部署时 JVM 和 MySQL 会话使用同一时区。数据库使用 `sched_date DATE`、`start_time TIME`、`end_time TIME`，通过协议返回 `yyyy-MM-dd` 和 `HH:mm-HH:mm`。排班采用半小时整点或半点起的固定时段，左闭右开，不跨日。新建时按医生、日期、开始时间判重。预约时检查患者同日同时段的所有医生。

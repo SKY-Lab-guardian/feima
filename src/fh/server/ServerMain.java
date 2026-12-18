@@ -6,12 +6,16 @@ import fh.server.dao.mem.MemHospitalDao;
 import fh.server.hospital.HospitalService;
 import fh.server.dao.PatientDao;
 import fh.server.dao.QueryDao;
+import fh.server.dao.ReportDao;
 import fh.server.dao.jdbc.ConnectionPool;
 import fh.server.dao.jdbc.JdbcPatientDao;
 import fh.server.dao.jdbc.JdbcQueryDao;
+import fh.server.dao.jdbc.JdbcReportDao;
 import fh.server.dao.mem.MemPatientDao;
 import fh.server.dao.mem.MemQueryDao;
+import fh.server.dao.mem.MemReportDao;
 import fh.server.dao.mem.MemStore;
+import fh.server.report.ReportService;
 import fh.server.service.PatientService;
 import fh.server.service.QueryService;
 
@@ -37,6 +41,7 @@ public class ServerMain {
         String adminPassword = System.getenv("FEIMA_ADMIN_PASS");
         PatientDao patientDao;
         QueryDao queryDao;
+        ReportDao reportDao;
         ConnectionPool pool = null;
         if ("memory".equalsIgnoreCase(cfg.mode)) {
             MemStore store = MemStore.seed();
@@ -44,6 +49,7 @@ public class ServerMain {
             if (adminPassword == null) adminPassword = "demo1234";
             patientDao = new MemPatientDao(store);
             queryDao = new MemQueryDao(store);
+            reportDao = new MemReportDao(store);
             System.out.println("使用内存演示数据（无需数据库）");
         } else {
             try {
@@ -56,12 +62,14 @@ public class ServerMain {
             hospitalDao = new JdbcHospitalDao(pool);
             patientDao = new JdbcPatientDao(pool);
             queryDao = new JdbcQueryDao(pool);
+            reportDao = new JdbcReportDao(pool);
         }
 
         final PatientService patientService = new PatientService(patientDao);
         final QueryService queryService = new QueryService(queryDao);
+        final ReportService reportService = new ReportService(reportDao);
 
-        HospitalService hospital = new HospitalService(hospitalDao, queryService);
+        HospitalService hospital = new HospitalService(hospitalDao, queryService, reportService);
         if (adminPassword == null || adminPassword.isEmpty()) {
             System.out.println("医院管理登录未启用，请设置 FEIMA_ADMIN_PASS 并重启");
         }
