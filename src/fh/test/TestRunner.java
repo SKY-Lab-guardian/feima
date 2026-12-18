@@ -39,6 +39,13 @@ public class TestRunner {
         testCancellation();
         testConfig();
         passed += HospitalTest.memory();
+        passed += ReportTest.memory();
+        for (String arg : args) {
+            if ("--jdbc".equals(arg)) {
+                passed += ReportTest.jdbc(args);
+                break;
+            }
+        }
         System.out.println();
         System.out.println("========== 测试结果: 通过 " + passed + "，失败 " + failed + " ==========");
         if (failed > 0) {

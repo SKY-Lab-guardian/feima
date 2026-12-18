@@ -2,11 +2,11 @@
 
 四人 Java 课程大作业2。Swing 客户端通过 TCP 连接多线程服务端，只有服务端访问 MySQL。开始开发前请读 [协作规范与四人联调清单](docs/team.md)，尤其是命令名、返回列顺序和号源规则。
 
-当前可以演示患者注册、登录、个人信息修改、查询科室和医生、查看排班及本人预约、注销。医院端支持医生和排班管理、XLS 预览及批量导入。预约挂号、单次取消预约、预约导出及 PDF 统计待接入。
+当前可以演示患者注册、登录、个人信息修改、查询科室和医生、查看排班及本人预约、注销。医院端支持医生和排班管理、XLS 预览及批量导入、预约记录导出为 XLS 以及月度统计 PDF 报告生成。预约挂号、单次取消预约待接入。
 
 ## 先跑内存版
 
-建议安装 JDK 17，确认 `java -version` 和 `javac -version` 可用。脚本用 `--release 8` 编译，不能直接用 JDK 8 的 javac。源码和网络数据使用 UTF-8。在仓库根目录执行下表命令，启动服务端后，分别在新终端启动患者端和医院端。首次编译会从相邻的课程资料目录复制 JXL，找不到时从 Maven Central 下载并验证 SHA-256。离线环境可预先将课程依赖包里的 `jxl-2.6.10.jar` 放进 `lib/`。
+建议安装 JDK 17，确认 `java -version` 和 `javac -version` 可用。脚本用 `--release 8` 编译，不能直接用 JDK 8 的 javac。源码和网络数据使用 UTF-8。在仓库根目录执行下表命令，启动服务端后，分别在新终端启动患者端和医院端。首次编译会从相邻的课程资料目录复制 JXL 与 OpenPDF，找不到时从 Maven Central 下载并验证 SHA-256。离线环境可预先将 `jxl-2.6.10.jar` 和 `openpdf-1.3.45.jar` 放进 `lib/`。
 
 | 步骤 | Windows（PowerShell 或 CMD） | macOS / Linux |
 |---|---|---|
@@ -28,8 +28,9 @@
 2. 在「批量导入」选择 [错误示例](examples/错误示例.xls)。核对 5 条错误及行号，确认按钮应处于禁用状态。
 3. 选择 [正常导入](examples/正常导入.xls)，核对预览后确认导入。患者端重新查询 `00100007`，应能看到陈伟的两个半小时时段。重复导入会被拒绝。
 4. 用 [空白模板](examples/医院导入模板.xls) 练习。医生 ID 按文本填写，日期用 `yyyy-MM-dd`，时间用 `HH:mm`。如在 2030 年 6 月后演示，请将样例日期改为未来日期并相应更新测试夹具。
+5. 在「统计报表」选项卡选择起止日期点击「导出 XLS」，或选择月份点击「生成 PDF」并保存到本地。鲲鹏 Linux 服务端需安装中文字体（例如 `sudo yum install -y wqy-microhei-fonts` 或 `google-noto-sans-cjk-ttc-fonts`），也可通过环境变量 `FEIMA_PDF_FONT` 或 `-Dfeima.pdf.font` 指定 `.ttf` / `.ttc` 字体路径。
 
-更多细节见 [模块三报告与截图](docs/hospital.md) 和 [四人联调清单](docs/team.md)。
+更多细节见 [模块三报告与截图](docs/hospital.md)、[模块四报告](docs/report.md) 和 [四人联调清单](docs/team.md)。
 
 ## 接入 MySQL
 
@@ -42,4 +43,4 @@
 3. 在启动服务端的终端设置 `FEIMA_DB_USER`、`FEIMA_DB_PASS`，需要时设置 `FEIMA_DB_URL`。PowerShell 用 `$env:FEIMA_DB_USER = 'feima'`，macOS / Linux 用 `export FEIMA_DB_USER=feima`。密码用同样方式在本机设置，勿提交真实配置。数据库用户需要目标库的读写权限。
 4. 运行 `./run_server.sh --mode=jdbc` 或 `.\run_server.bat --mode=jdbc`。客户端启动方式不变。服务端出现“等待客户端连接”后再登录。此模式下数据持久化，勿用正式库做注销测试。
 
-默认配置见 [server.properties](server.properties)。优先级从高到低为命令行、环境变量、JVM 系统属性、配置文件、内置默认值。可组合 `--mode=jdbc --port=9527 --threads=8 --pool-size=4`。环境变量还包括 `FEIMA_MODE`、`FEIMA_PORT`、`FEIMA_THREADS`、`FEIMA_POOL_SIZE`。端口被占用时客户端和服务端要一起改。
+默认配置见 [server.properties](server.properties)。优先级从高到低为命令行、环境变量、JVM 系统属性、配置文件、内置默认值。可组合 `--mode=jdbc --port=9527 --threads=8 --pool-size=4`。环境变量还包括 `FEIMA_MODE`、`FEIMA_PORT`、`FEIMA_THREADS`、`FEIMA_POOL_SIZE`、`FEIMA_PDF_FONT`。端口被占用时客户端和服务端要一起改。配置好一次性演示库后，可通过 `./run_test.sh --jdbc` 执行 JDBC 报表与连接池回归测试。

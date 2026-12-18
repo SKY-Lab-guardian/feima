@@ -37,7 +37,36 @@ public class ConnectionPool {
                 throw new IllegalStateException("连接池已关闭");
             }
         }
-        return idle.take();
+        Connection c = idle.take();
+        if (isHealthy(c)) {
+            return c;
+        }
+        Connection fresh;
+        try {
+            fresh = open();
+        } catch (Exception e) {
+            release(c);
+            throw e;
+        }
+        closeQuietly(c);
+        return fresh;
+    }
+
+    private static boolean isHealthy(Connection c) {
+        try {
+            return c != null && !c.isClosed() && c.isValid(2);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static void closeQuietly(Connection c) {
+        if (c != null) {
+            try {
+                c.close();
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     public void release(Connection c) {
