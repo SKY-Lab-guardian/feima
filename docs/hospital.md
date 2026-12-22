@@ -8,7 +8,7 @@
 
 | 实现位置 | 设计与作用 |
 |---|---|
-| [HospitalPanel](../src/fh/client/ui/hospital/HospitalPanel.java) | 协调医生、排班和导入三个页面，避免同一 Socket 上同时派发多个任务 |
+| [HospitalPanel](../src/fh/client/ui/hospital/HospitalPanel.java) | 协调医生、排班、导入、就诊登记和统计报表页面，避免同一 Socket 上同时派发多个任务 |
 | [HospitalService](../src/fh/server/hospital/HospitalService.java) | 手工添加和批量导入共用医生、排班校验。按科室确定医生归属，排班从医生取得科室 |
 | [Schedule.remainingAfterResize](../src/fh/common/entity/Schedule.java) | 排班对象按已占用名额计算调整后的剩余量。若新容量小于已占用数则拒绝 |
 | [HospitalWorkbook](../src/fh/server/hospital/HospitalWorkbook.java) | 解析 XLS 工作表名、表头、文本或 Excel 日期时间，保留原始行号 |
@@ -72,4 +72,4 @@ flowchart TD
 | 文件异常 | 空表、损坏文件、重复导入、预览后发生编号冲突都未写入。错误样例定位 5 行，正常样例写入 2 位医生和 3 条排班 |
 | 事务回滚 | 在独立临时 MySQL 库中让排班插入报错，已写入的两位医生随整批回滚，医生总数保持 6 |
 
-运行 `./run_test.sh` 或 `run_test.bat` 可复现内存检查。JDBC 联调使用一次性演示库，测试将修改数据。Windows、Linux、鲲鹏部署以及系统文件选择窗口的人工操作仍待验证。组长接入预约写入后，再补测多人抢号与管理员同时调整容量。
+运行 `./run_test.sh` 或 `run_test.bat` 可复现内存检查。整合版新增多客户端并发抢号及缩容测试。MySQL 测试使用独立的临时库，运行步骤见 README。

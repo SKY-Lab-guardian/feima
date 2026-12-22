@@ -9,6 +9,7 @@ import fh.common.entity.Doctor;
 import fh.common.entity.Patient;
 import fh.common.entity.Schedule;
 import fh.server.hospital.HospitalService;
+import fh.server.service.AppointmentService;
 import fh.server.service.PatientService;
 import fh.server.service.QueryService;
 
@@ -24,12 +25,14 @@ public class ClientHandler implements Runnable {
     private final Socket socket;
     private final PatientService patientService;
     private final QueryService queryService;
+    private final AppointmentService appointments;
     private final HospitalService hospital;
     private final String adminPassword;
     private final Session session = new Session();
 
     public ClientHandler(Socket socket, PatientService patientService, QueryService queryService,
-                         HospitalService hospital, String adminPassword) {
+                         HospitalService hospital, AppointmentService appointments, String adminPassword) {
+        this.appointments = appointments;
         this.hospital = hospital;
         this.adminPassword = adminPassword;
         this.socket = socket;
@@ -93,6 +96,12 @@ public class ClientHandler implements Runnable {
                 return doctorList(req);
             } else if ("SCHEDULE_LIST".equals(cmd)) {
                 return scheduleList(req);
+            } else if ("BOOK".equals(cmd)) {
+                return appointments.book(session, req.params);
+            } else if ("CANCEL_APPOINTMENT".equals(cmd)) {
+                return appointments.cancel(session, req.params.get("appointmentId"));
+            } else if ("COMPLETE_APPOINTMENT".equals(cmd)) {
+                return appointments.complete(session, req.params.get("appointmentId"));
             } else if ("MY_APPOINTMENTS".equals(cmd)) {
                 return myAppointments();
             } else if ("PING".equals(cmd)) {
@@ -133,6 +142,9 @@ public class ClientHandler implements Runnable {
     }
 
     private Response updateProfile(Protocol.Request req) throws Exception {
+        if (req.params.containsKey("id") || req.params.containsKey("idCard")) {
+            throw new BusinessException(400, "患者ID与身份证号不可修改");
+        }
         Patient p = patientService.updateProfile(session, req.params.get("name"),
                 req.params.get("pwd"), req.params.get("phone"), req.params.get("gender"));
         Response r = Response.ok("修改成功");
@@ -179,6 +191,7 @@ public class ClientHandler implements Runnable {
     }
 
     private Response myAppointments() throws Exception {
+        patientService.profile(session); // 其他连接可能已注销本账号
         List<Appointment> list = queryService.myAppointments(session);
         Response r = Response.ok("OK");
         for (Appointment a : list) {

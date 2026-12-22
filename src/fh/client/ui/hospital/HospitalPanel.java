@@ -43,6 +43,7 @@ public final class HospitalPanel extends JPanel {
         tabs.addTab("  医生管理  ", doctors);
         tabs.addTab("  排班管理  ", schedules);
         tabs.addTab("  批量导入  ", new ImportPanel(this));
+        tabs.addTab("  就诊登记  ", new VisitPanel(this));
         tabs.addTab("  统计报表  ", new ReportPanel(this));
         add(tabs, BorderLayout.CENTER);
         status.setBorder(BorderFactory.createEmptyBorder(0, 24, 14, 24));

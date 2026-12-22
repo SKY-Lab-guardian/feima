@@ -49,21 +49,21 @@ public class MemStore {
         addDoctor(s, "10000006", 6, "赵敏", "主治医师", "小儿呼吸道感染、儿童保健");
 
         // 84 条排班：6 医生 × 14 天
-        LocalDate today = LocalDate.now();
+        LocalDate firstDay = LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")).plusDays(1);
         DateTimeFormatter fmt = DateTimeFormatter.ISO_LOCAL_DATE;
         long sid = 1;
         for (Doctor d : s.doctors.values()) {
             for (int day = 0; day < 14; day++) {
                 String period = (day % 2 == 0) ? "08:00-08:30" : "14:00-14:30";
                 s.schedules.add(new Schedule(sid++, d.getId(), d.getDeptId(),
-                        today.plusDays(day).format(fmt), period, 20, 20));
+                        firstDay.plusDays(day).format(fmt), period, 20, 20));
             }
         }
 
         s.patients.put("2023000001",
-                new Patient("2023000001", "张三", "1234", "110101200301150015", "13800138001", "M"));
+                new Patient("2023000001", "张三", "$fm1$6kcQaT5OQcGmtLUOSpSeDrhEDJjoTZeHmQx5dXoVsKg", "110101200301150015", "13800138001", "M"));
         s.patients.put("2023000002",
-                new Patient("2023000002", "李四", "1234", "31010120020820002X", "13900139002", "F"));
+                new Patient("2023000002", "李四", "$fm1$UsY9LHP+Qto+VHjxuNBCrP9p5WHEFO0+G0N8JYNWEfE", "310101200208200038", "13900139002", "F"));
 
         // 2 条演示预约（关联前两条排班）
         s.appointments.add(appt(1, "2023000001", 1, s));
@@ -85,6 +85,8 @@ public class MemStore {
         a.setPatientId(patientId);
         a.setScheduleId(scheduleId);
         a.setStatus(Appointment.STATUS_BOOKED);
+        a.setCreateTime(java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Shanghai"))
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
         Schedule sc = null;
         for (Schedule x : s.schedules) {
             if (x.getId() == scheduleId) {

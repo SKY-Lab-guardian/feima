@@ -25,8 +25,8 @@ public class PatientService {
         if (patientDao.findByIdCard(idCard.trim()) != null) {
             throw new BusinessException(BusinessException.ERR_CONFLICT, "身份证号已被注册");
         }
-        Patient p = new Patient(id.trim(), name.trim(), pwd, idCard.trim(), phone.trim(),
-                Validator.normalizeGender(gender));
+        Patient p = new Patient(id.trim(), name.trim(), PatientPassword.encode(pwd), idCard.trim(), phone.trim(),
+                gender);
         patientDao.insert(p);
         return p;
     }
@@ -40,10 +40,10 @@ public class PatientService {
             throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "姓名须为1~20个字符");
         }
         if (!Validator.checkPassword(pwd)) {
-            throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "密码不少于4位");
+            throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "密码须为 4 至 128 位，不能包含空白字符");
         }
         if (!Validator.checkIdCard(idCard)) {
-            throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "身份证号不合法");
+            throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "身份证号须为18位数字，且出生日期和校验位有效");
         }
         if (!Validator.checkAge(idCard)) {
             throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "患者须年满10岁");
@@ -51,7 +51,7 @@ public class PatientService {
         if (!Validator.checkPhone(phone)) {
             throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "手机号格式不正确");
         }
-        if (!Validator.checkGender(gender)) {
+        if (!"M".equals(gender) && !"F".equals(gender)) {
             throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "性别须为M或F");
         }
     }
@@ -68,7 +68,7 @@ public class PatientService {
         if (Patient.STATUS_CANCELLED.equals(p.getStatus())) {
             throw new BusinessException(BusinessException.ERR_FORBIDDEN, "账号已注销");
         }
-        if (p.getPwd() == null || !p.getPwd().equals(pwd)) {
+        if (!PatientPassword.matches(p.getPwd(), pwd)) {
             throw new BusinessException(BusinessException.ERR_UNAUTHORIZED, "密码错误");
         }
         return p;
@@ -80,6 +80,10 @@ public class PatientService {
         Patient p = patientDao.findById(session.getPatientId());
         if (p == null) {
             throw new BusinessException(BusinessException.ERR_NOT_FOUND, "患者不存在");
+        }
+        if (!Patient.STATUS_NORMAL.equals(p.getStatus())) {
+            session.invalidate();
+            throw new BusinessException(440, "账号已失效，请重新登录");
         }
         return p;
     }
@@ -100,19 +104,19 @@ public class PatientService {
         if (!Validator.checkPhone(phone)) {
             throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "手机号格式不正确");
         }
-        if (!Validator.checkGender(gender)) {
+        if (!"M".equals(gender) && !"F".equals(gender)) {
             throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "性别须为M或F");
         }
         if (pwd != null && pwd.length() > 0 && !Validator.checkPassword(pwd)) {
-            throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "密码不少于4位");
+            throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "密码须为 4 至 128 位，不能包含空白字符");
         }
         p.setName(name.trim());
         p.setPhone(phone.trim());
-        p.setGender(Validator.normalizeGender(gender));
+        p.setGender(gender);
         if (pwd != null && pwd.length() > 0) {
-            p.setPwd(pwd);
+            p.setPwd(PatientPassword.encode(pwd));
         }
-        patientDao.update(p);
+        patientDao.update(p, pwd != null && !pwd.isEmpty());
         return p;
     }
 
@@ -127,7 +131,7 @@ public class PatientService {
         if (p == null) {
             throw new BusinessException(BusinessException.ERR_NOT_FOUND, "患者不存在");
         }
-        if (p.getPwd() == null || !p.getPwd().equals(pwd)) {
+        if (!PatientPassword.matches(p.getPwd(), pwd)) {
             throw new BusinessException(BusinessException.ERR_UNAUTHORIZED, "密码错误");
         }
         if (!"Y".equalsIgnoreCase(force)) {

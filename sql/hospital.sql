@@ -1,4 +1,4 @@
--- 飞马星球医院预约挂号微系统 · 患者端
+-- 飞马星球医院预约挂号微系统 · 患者与医院管理端
 -- 仅用于空白演示库，不能用于升级旧库。
 SET NAMES utf8mb4;
 SET time_zone = '+08:00';
@@ -35,7 +35,7 @@ CREATE TABLE doctor (
 CREATE TABLE patient (
   id      CHAR(10)     NOT NULL,
   name    VARCHAR(20)  NOT NULL,
-  pwd     VARCHAR(50)  NOT NULL,
+  pwd     VARCHAR(50)  NOT NULL, -- 加盐 PBKDF2 摘要
   id_card CHAR(18)     NOT NULL,
   phone   CHAR(11)     NOT NULL,
   gender  CHAR(1)      NOT NULL,
@@ -96,13 +96,13 @@ INSERT INTO doctor (id, dept_id, name, title, specialty) VALUES
   ('10000006', 6, '赵敏', '主治医师',   '小儿呼吸道感染、儿童保健');
 
 INSERT INTO patient (id, name, pwd, id_card, phone, gender) VALUES
-  ('2023000001', '张三', '1234', '110101200301150015', '13800138001', 'M'),
-  ('2023000002', '李四', '1234', '31010120020820002X', '13900139002', 'F');
+  ('2023000001', '张三', '$fm1$6kcQaT5OQcGmtLUOSpSeDrhEDJjoTZeHmQx5dXoVsKg', '110101200301150015', '13800138001', 'M'),
+  ('2023000002', '李四', '$fm1$UsY9LHP+Qto+VHjxuNBCrP9p5WHEFO0+G0N8JYNWEfE', '310101200208200038', '13900139002', 'F');
 
--- 84 条排班：6 医生 × 14 天（当天起）
+-- 84 条排班：6 医生 × 14 天（明天起）
 INSERT INTO schedule (doctor_id, dept_id, sched_date, start_time, end_time, capacity, remain)
 SELECT d.id, d.dept_id,
-       DATE_ADD(CURDATE(), INTERVAL (n.day) DAY),
+       DATE_ADD(CURDATE(), INTERVAL (n.day + 1) DAY),
        IF(n.day % 2 = 0, '08:00', '14:00'),
        IF(n.day % 2 = 0, '08:30', '14:30'),
        20, 20

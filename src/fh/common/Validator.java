@@ -31,9 +31,9 @@ public final class Validator {
         return id != null && id.matches("\\d{8}");
     }
 
-    /** R3 身份证：18 位 + 校验位 + 出生日期合法（末位 x 大小写均可）。 */
+    /** R3 身份证：18 位数字，校验位与出生日期合法。 */
     public static boolean checkIdCard(String idCard) {
-        if (idCard == null || !idCard.matches("\\d{17}[0-9Xx]")) {
+        if (idCard == null || !idCard.matches("\\d{18}")) {
             return false;
         }
         if (!isValidBirth(idCard.substring(6, 14))) {
@@ -56,7 +56,7 @@ public final class Validator {
 
     /** R6 密码不少于 4 位且不含空格。 */
     public static boolean checkPassword(String pwd) {
-        return pwd != null && pwd.length() >= 4 && !pwd.contains(" ");
+        return pwd != null && pwd.length() >= 4 && pwd.length() <= 128 && !pwd.matches("(?s).*\\s.*");
     }
 
     /** R7 姓名 1~20 字符且不含数字。 */
@@ -190,7 +190,7 @@ public final class Validator {
         if (idCard == null || idCard.trim().isEmpty()) {
             return "不能为空";
         }
-        if (!idCard.matches("\\d{17}[0-9Xx]")) {
+        if (!idCard.matches("\\d{18}")) {
             if (idCard.length() != 18) {
                 return "必须是 18 位";
             }
@@ -234,7 +234,8 @@ public final class Validator {
         if (pwd == null || pwd.isEmpty()) {
             return "不能为空";
         }
-        if (pwd.contains(" ")) {
+        if (pwd.length() > 128) return "不能多于 128 位";
+        if (pwd.matches("(?s).*\\s.*")) {
             return "不能包含空格";
         }
         if (pwd.length() < 4) {

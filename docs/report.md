@@ -13,7 +13,7 @@
 | [ReportService](../src/fh/server/report/ReportService.java) | 校验日期与月份参数、XLS 单表 65535 行上限及 `Protocol.encodeResponse` 编码后的 12 MiB 单帧体积上限 |
 | [ReportXls](../src/fh/server/report/ReportXls.java) | 复用 `jxl-2.6.10.jar` 导出全部状态预约明细（保留 12 位预约号与编号前导零，不导出身份证号与手机号） |
 | [ReportPdf](../src/fh/server/report/ReportPdf.java) | 基于 `openpdf-1.3.45.jar` 生成月度报告，支持 `FEIMA_PDF_FONT` 覆盖及 Linux/鲲鹏、macOS、Windows 中文字体自动探测与子集嵌入 |
-| [ReportPanel](../src/fh/client/ui/hospital/ReportPanel.java) | 医院管理端第四个选项卡「统计报表」，支持按日期区间导出 XLS、按月份生成 PDF 及展示本次会话导出记录 |
+| [ReportPanel](../src/fh/client/ui/hospital/ReportPanel.java) | 医院管理端的选项卡「统计报表」，支持按日期区间导出 XLS、按月份生成 PDF 及展示本次会话导出记录 |
 | [ConnectionPool](../src/fh/server/dao/jdbc/ConnectionPool.java) | `getConnection()` 增加 `isValid(2)` 检测与失效连接自动重连；重连异常时保留池槽位不缩容 |
 
 ## 跨平台与鲲鹏 Linux 中文字体方案
@@ -31,7 +31,7 @@
 
 ## 测试记录
 
-测试于 2026 年 12 月 18 日在 macOS（Temurin OpenJDK 21，`javac --release 8`）、`jxl-2.6.10.jar` 和 `openpdf-1.3.45.jar` 上执行；Windows、鲲鹏 Linux 与 MySQL 实库（`./run_test.sh --jdbc`）待部署联调时补充记录。
+模块独立开发阶段的测试于 2026 年 12 月 18 日在 macOS（Temurin OpenJDK 21，`javac --release 8`）、`jxl-2.6.10.jar` 和 `openpdf-1.3.45.jar` 上执行；Windows、鲲鹏 Linux 与 MySQL 实库（`./run_test.sh --jdbc`）当时尚未验证。当前整合版的复测方式见 README。
 
 | 用例 | 操作和实际结果 |
 |---|---|

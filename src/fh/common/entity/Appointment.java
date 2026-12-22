@@ -1,6 +1,6 @@
 package fh.common.entity;
 
-/** 预约实体（患者模块只读，注销时连带取消）。 */
+/** 预约实体。 */
 public class Appointment {
     public static final String STATUS_BOOKED = "已预约";
     public static final String STATUS_CANCELLED = "已取消";

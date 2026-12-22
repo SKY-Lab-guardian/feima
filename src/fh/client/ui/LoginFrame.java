@@ -17,6 +17,7 @@ import javax.swing.JPasswordField;
 import javax.swing.JRadioButton;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
+import javax.swing.SwingWorker;
 import javax.swing.SwingConstants;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -34,12 +35,15 @@ import java.util.Map;
 /** 登录 / 注册界面。 */
 public class LoginFrame extends JFrame {
 
-    private static final Color PRIMARY = new Color(0x2E86C1);
-    private static final Color SUCCESS = new Color(0x27AE60);
-    private static final Color HEADER_BG = new Color(0x2874A6);
+    private static final Color PRIMARY = MainFrame.TEAL;
+    private static final Color SUCCESS = MainFrame.TEAL;
+    private static final Color HEADER_BG = MainFrame.INK;
     private static final Color SUBTITLE_FG = new Color(0xD6EAF8);
 
     private final ServerClient client;
+    private final JTabbedPane tabs = new JTabbedPane();
+    private final JTextField loginId = field();
+    private boolean busy;
 
     public LoginFrame(ServerClient client) {
         super("飞马星球医院预约挂号微系统 - 患者端");
@@ -51,7 +55,7 @@ public class LoginFrame extends JFrame {
         JPanel root = new JPanel(new BorderLayout());
         root.add(buildHeader(), BorderLayout.NORTH);
 
-        JTabbedPane tabs = new JTabbedPane();
+        tabs.setFont(font(Font.PLAIN, 14));
         tabs.setFont(font(Font.PLAIN, 13));
         tabs.addTab("登  录", buildLoginPanel());
         tabs.addTab("注  册", buildRegisterPanel());
@@ -84,22 +88,35 @@ public class LoginFrame extends JFrame {
     }
 
     private JPanel buildLoginPanel() {
-        JPanel panel = new JPanel(new BorderLayout(0, 22));
-        panel.setBorder(BorderFactory.createEmptyBorder(30, 52, 32, 52));
-
-        JPanel form = new JPanel(new GridLayout(2, 2, 10, 18));
+        JPanel panel = new JPanel(new java.awt.GridBagLayout());
+        panel.setBackground(Color.WHITE);
+        JPanel form = new JPanel();
+        form.setLayout(new BoxLayout(form, BoxLayout.Y_AXIS));
         form.setOpaque(false);
-        JTextField idField = field();
+        JTextField idField = loginId;
         JPasswordField pwdField = new JPasswordField();
         styleField(pwdField);
 
-        form.add(label("患者ID（10位数字）"));
+        form.add(label("患者 ID（10 位数字）"));
+        form.add(Box.createVerticalStrut(8));
         form.add(idField);
+        form.add(Box.createVerticalStrut(20));
         form.add(label("密码"));
+        form.add(Box.createVerticalStrut(8));
         form.add(pwdField);
-        panel.add(form, BorderLayout.CENTER);
-
+        form.add(Box.createVerticalStrut(26));
         JButton loginBtn = makeButton("登  录", PRIMARY);
+        for (Component component : new Component[]{idField, pwdField, loginBtn}) {
+            ((javax.swing.JComponent) component).setAlignmentX(Component.LEFT_ALIGNMENT);
+            component.setPreferredSize(new Dimension(340, 42));
+            component.setMaximumSize(new Dimension(340, 42));
+        }
+        form.add(loginBtn);
+        form.add(Box.createVerticalStrut(14));
+        JLabel tip = label("首次使用请先在「注册」页创建患者账号");
+        tip.setForeground(new Color(83, 104, 121));
+        form.add(tip);
+        panel.add(form);
         loginBtn.addActionListener(e -> {
             String id = idField.getText().trim();
             String pwd = new String(pwdField.getPassword());
@@ -110,25 +127,19 @@ public class LoginFrame extends JFrame {
             Map<String, String> params = new LinkedHashMap<String, String>();
             params.put("id", id);
             params.put("pwd", pwd);
-            Response resp = safeRequest("LOGIN", params);
-            if (resp != null && resp.isOk()) {
-                enterMain(id);
-            }
+            submit("LOGIN", params, loginBtn, () -> enterMain(id));
         });
         // 回车快捷登录
         idField.addActionListener(e -> pwdField.requestFocusInWindow());
         pwdField.addActionListener(e -> loginBtn.doClick());
 
-        JPanel south = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
-        south.setOpaque(false);
-        south.add(loginBtn);
-        panel.add(south, BorderLayout.SOUTH);
         return panel;
     }
 
     private JPanel buildRegisterPanel() {
         JPanel panel = new JPanel(new BorderLayout(0, 18));
-        panel.setBorder(BorderFactory.createEmptyBorder(22, 52, 28, 52));
+        panel.setBackground(Color.WHITE);
+        panel.setBorder(BorderFactory.createEmptyBorder(22, 42, 28, 42));
 
         JPanel form = new JPanel(new GridLayout(6, 2, 10, 14));
         form.setOpaque(false);
@@ -158,9 +169,9 @@ public class LoginFrame extends JFrame {
         form.add(idField);
         form.add(label("姓名（≤20字符）"));
         form.add(nameField);
-        form.add(label("密码（≥4位）"));
+        form.add(label("密码（4–128位）"));
         form.add(pwdField);
-        form.add(label("身份证号（18位）"));
+        form.add(label("身份证号（18位数字）"));
         form.add(idCardField);
         form.add(label("手机号（11位）"));
         form.add(phoneField);
@@ -190,8 +201,7 @@ public class LoginFrame extends JFrame {
             params.put("idCard", idCard);
             params.put("phone", phone);
             params.put("gender", gender);
-            Response resp = safeRequest("REGISTER", params);
-            if (resp != null && resp.isOk()) {
+            submit("REGISTER", params, registerBtn, () -> {
                 JOptionPane.showMessageDialog(this, "注册成功，请登录", "提示",
                         JOptionPane.INFORMATION_MESSAGE);
                 idField.setText("");
@@ -199,7 +209,9 @@ public class LoginFrame extends JFrame {
                 pwdField.setText("");
                 idCardField.setText("");
                 phoneField.setText("");
-            }
+                loginId.setText(id);
+                tabs.setSelectedIndex(0);
+            });
         });
         phoneField.addActionListener(e -> registerBtn.doClick());
 
@@ -219,10 +231,10 @@ public class LoginFrame extends JFrame {
             return "姓名须为1~20个字符";
         }
         if (!Validator.checkPassword(pwd)) {
-            return "密码不少于4位";
+            return "密码须为 4 至 128 位，不能包含空白字符";
         }
         if (!Validator.checkIdCard(idCard)) {
-            return "身份证号不合法";
+            return "身份证号须为18位数字，且出生日期和校验位有效";
         }
         if (!Validator.checkAge(idCard)) {
             return "患者须年满10岁";
@@ -236,17 +248,35 @@ public class LoginFrame extends JFrame {
         return null;
     }
 
-    private Response safeRequest(String cmd, Map<String, String> params) {
-        try {
-            Response resp = client.request(cmd, params);
-            if (!resp.isOk()) {
-                showErr(resp.getMessage());
+    /** 网络及密码校验可能需要等待，避免阻塞 Swing 事件线程或重复提交。 */
+    private void submit(String cmd, Map<String, String> params, JButton button, Runnable success) {
+        if (busy) return;
+        busy = true;
+        String label = button.getText();
+        button.setEnabled(false);
+        button.setText("请稍候…");
+        tabs.setEnabled(false);
+        new SwingWorker<Response, Void>() {
+            protected Response doInBackground() throws Exception {
+                return client.request(cmd, params);
             }
-            return resp;
-        } catch (Exception e) {
-            showErr("网络错误：" + e.getMessage());
-            return null;
-        }
+
+            protected void done() {
+                busy = false;
+                button.setText(label);
+                button.setEnabled(true);
+                tabs.setEnabled(true);
+                try {
+                    Response r = get();
+                    if (r.isOk()) success.run();
+                    else showErr(r.getMessage());
+                } catch (InterruptedException | java.util.concurrent.ExecutionException error) {
+                    client.close();
+                    showErr("连接中断，请重新启动患者端并核对账号状态。");
+                    dispose();
+                }
+            }
+        }.execute();
     }
 
     private void enterMain(String patientId) {
@@ -279,6 +309,8 @@ public class LoginFrame extends JFrame {
 
     private void styleField(JTextField f) {
         f.setFont(font(Font.PLAIN, 14));
+        f.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(155, 175, 188)),
+                BorderFactory.createEmptyBorder(2, 8, 2, 8)));
         f.setPreferredSize(new Dimension(200, 30));
     }
 

@@ -11,6 +11,7 @@ import java.util.Properties;
  * 同时支持位置参数：port [jdbcUrl] [user] [password]。
  */
 public final class ServerConfig {
+    public final String bind;
     public final int port;
     public final String mode;      // jdbc / memory
     public final int threads;      // 0 = CachedThreadPool；>0 = 固定大小
@@ -57,6 +58,7 @@ public final class ServerConfig {
         if (!"memory".equalsIgnoreCase(m) && !"jdbc".equalsIgnoreCase(m)) {
             throw new IllegalArgumentException("模式须为 memory 或 jdbc");
         }
+        bind = getStr(args, "bind", "FEIMA_BIND", "server.bind", file, "127.0.0.1");
         port = p;
         mode = m;
         threads = th;
