@@ -34,10 +34,20 @@ public final class ReportService {
     }
 
     public boolean handles(String command) {
-        return "APPOINTMENT_EXPORT".equals(command) || "MONTHLY_REPORT".equals(command);
+        return "VISIT_LIST".equals(command) || "APPOINTMENT_EXPORT".equals(command) || "MONTHLY_REPORT".equals(command);
     }
 
     public Response execute(String command, Map<String, String> fields) throws Exception {
+        if ("VISIT_LIST".equals(command)) {
+            LocalDate day = parseDate(fields.get("date"), "就诊日期");
+            Response result = Response.ok();
+            for (AppointmentRow a : dao.appointments(day, day.plusDays(1), 10001)) {
+                if (result.getRecords().size() == 10000) throw new BusinessException(400, "单日记录过多，请导出 XLS");
+                result.addRecord(a.appointmentNumber(), a.period, a.deptName, a.doctorName,
+                        a.patientId, a.patientName, a.status);
+            }
+            return result;
+        }
         if ("APPOINTMENT_EXPORT".equals(command)) {
             return exportAppointments(fields);
         }

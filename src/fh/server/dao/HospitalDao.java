@@ -11,7 +11,7 @@ public interface HospitalDao {
 
     <T> T transaction(Work<T> work) throws Exception;
 
-    interface Records {
+    interface Records extends AppointmentDao {
         // 停用医生仍占用原编号，患者端应过滤。
         Doctor doctor(String id) throws Exception;
         boolean disabled(String id) throws Exception;

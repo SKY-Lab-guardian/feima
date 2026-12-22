@@ -13,11 +13,11 @@ public interface PatientDao {
     Patient findByIdCard(String idCard) throws Exception;
 
     /** 仅更新可修改字段：name/pwd/phone/gender（R13 保护 id、idCard）。 */
-    void update(Patient p) throws Exception;
+    void update(Patient p, boolean changePassword) throws Exception;
 
     /**
      * 注销（软删除）：将患者状态置为“已注销”，
-     * 并连带将其“已预约”的预约置为“已取消”并归还号源（JDBC 下在同一事务内完成）。
+     * 并连带将其尚未开始的“已预约”记录置为“已取消”并归还号源（JDBC 下在同一事务内完成）。
      */
     void cancel(String id) throws Exception;
 }

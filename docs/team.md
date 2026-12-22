@@ -4,14 +4,7 @@
 
 ## 2026-12-18 联调进度
 
-**模块三 P5、P6 与模块四 P7、T1 已实现。** 医院端入口为 `fh.client.HospitalClientMain`，包括医生管理、排班管理、XLS 批量导入以及统计报表（预约 XLS 导出与月度 PDF 统计报告）。内存模式与 MySQL 双套 DAO 均已接入，`ConnectionPool` 已补充失效连接自动重连。查看 [运行命令](../README.md)、[模块三报告](hospital.md)、[模块四报告](report.md)、[导入样例](../examples/)。
-
-| 负责人 | 拉取后需要做的事 |
-|---|---|
-| 组长 | 复用 `Session.isAdmin()` 和 `ADMIN_LOGIN`。在 `ClientHandler` 现有患者分发区接入 `BOOK`、`CANCEL_APPOINTMENT`，不要复用注销账号的 `CANCEL`。预约时锁定目标排班并重新核对医生仍在职、时间和余量，避免使用患者界面旧值。部署 JDBC 时设置 `FEIMA_ADMIN_PASS` |
-| 王炳凡 | `DOCTOR_LIST` 现在也按医生 ID 搜索，返回列顺序不变。导入后点击「查询医生」并重新选中医生刷新排班。挂号按钮需保存 `SCHEDULE_LIST` 第 0 列的排班 ID |
-| 李思睿 | 医生、排班和导入已完成，见 `fh.server.hospital`、`fh.client.ui.hospital`、`HospitalTest`。等预约业务合并后补测管理员缩容与患者抢号同时发生的场景 |
-| 徐可欣 | 已完成预约 XLS 导出、月度 PDF 报告、双套 `ReportDao`、`ReportPanel` 及 `ConnectionPool` 自愈校验，见 `fh.server.report`、`ReportTest`、[report.md](report.md)。无表结构变更，无需执行额外 SQL 迁移；鲲鹏 Linux 部署请确保已安装文泉驿或 Noto CJK 中文字体 |
+患者端与医院端已接入全部七项功能。预约、退号、注销、确认就诊与排班调整在同一存储上执行。详见 [运行命令](../README.md)、[预约业务](../src/fh/server/service/AppointmentService.java) 和 [多客户端测试](../src/fh/test/AppointmentTest.java)。本地自动测试覆盖内存和 MySQL 两套 DAO。鲲鹏实机部署需单独验证。
 
 ## 四位负责人先看这里
 
@@ -35,7 +28,7 @@
 | `LOGIN` | `id,pwd` | 同上，绑定当前连接 |
 | `PROFILE` / `UPDATE_PROFILE` | 无 / `name,phone,gender,pwd`，空密码保持原值 | 同上，只操作本人 |
 | `LOGOUT` | 无 | 退出登录，保留账号及预约 |
-| `CANCEL` | `pwd,force=Y` | **注销患者账号**，取消其已预约记录并归还号源，保留历史 |
+| `CANCEL` | `pwd,force=Y` | **注销患者账号**，取消未开始的预约并归还号源，保留历史 |
 | `DEPT_LIST` | 无 | `id,name,description` |
 | `DOCTOR_LIST` | `deptId` 省略或 0 表示全部，`keyword` 匹配编号、姓名或专长 | `id,name,title,specialty,deptId,deptName` |
 | `SCHEDULE_LIST` | `doctorId` | `id,doctorId,deptId,schedDate,period,capacity,remain`，从今天起，含满号排班 |
@@ -62,15 +55,18 @@
 
 使用 JXL 读取 `.xls`。工作表 **医生信息** 的表头依次为 `医生ID、姓名、密码、科室、职称、专长`，**医生排班** 为 `医生ID、排班日期、开始时间、结束时间、总号源`。可单独导入任一表，排班允许引用本批新医生或已有医生。科室必须存在，预览隐藏密码。先校验重复编号、日期、引用及冲突，确认时在同一事务重新检查，任意一项失败整批回滚。
 
-### 仍待接入的接口
+### 预约操作与就诊权限
 
-| 命令 | 输入与责任 |
+| 命令 | 输入与结果 |
 |---|---|
-| `BOOK` / `CANCEL_APPOINTMENT` | `scheduleId` / `appointmentId`。从会话取患者身份，成功后返回预约号、状态和剩余量。取消截止时间由组长明确并补边界测试 |
+| `BOOK` | 患者提交 `scheduleId`，界面同时传 `doctorId,schedDate,period` 防止误挂已改期排班。返回 `appointmentId,status,remain` |
+| `CANCEL_APPOINTMENT` | 患者提交本人 12 位 `appointmentId`。只可在北京时间就诊时段开始前取消，返回 `appointmentId,status,remain` |
+| `VISIT_LIST` | 管理员按 `date` 查询当日所有状态预约，返回预约号、时段、科室、医生、患者 ID、患者姓名、状态 |
+| `COMPLETE_APPOINTMENT` | 管理员提交 12 位 `appointmentId`，仅能在到达开始时刻后确认已预约记录。返回 `appointmentId,status,remain`，不回补号源 |
 
 ## 数据库与升级
 
-- 模块四统计与导出直接基于现有 5 张表查询，**无表结构变更，无需新增 SQL 升级脚本**。
+- 本次预约与就诊登记继续使用原有五张表。新注册或改密时以加盐 PBKDF2 摘要写入原密码列，旧演示库仍可登录，**无表结构变更，无需新增 SQL 升级脚本**。
 
 - 患者 ID 为 10 位文本，医生 ID 为 8 位文本，保留前导零。预约内部主键 `appointment.id` 自增，协议和界面用左补零的 12 位十进制串。通过 `appointment.schedule_id` 关联医生、科室和日期。历史数据不能级联删除。
 - 医院业务日期按上海时间，部署时 JVM 和 MySQL 会话使用同一时区。数据库使用 `sched_date DATE`、`start_time TIME`、`end_time TIME`，通过协议返回 `yyyy-MM-dd` 和 `HH:mm-HH:mm`。排班采用半小时整点或半点起的固定时段，左闭右开，不跨日。新建时按医生、日期、开始时间判重。预约时检查患者同日同时段的所有医生。

@@ -117,11 +117,9 @@ public final class ReportTest {
         return test.passed;
     }
 
-    public static int jdbc(String[] args) throws Exception {
-        ServerConfig cfg = new ServerConfig(args);
-        ConnectionPool pool = new ConnectionPool(cfg.jdbcUrl, cfg.jdbcUser, cfg.jdbcPassword, 1);
+    static int jdbc(String tempUrl, ServerConfig cfg) throws Exception {
+        ConnectionPool pool = new ConnectionPool(tempUrl, cfg.jdbcUser, cfg.jdbcPassword, 1);
         try {
-            cleanJdbcFixture(pool);
             JdbcHospitalDao hospitalDao = new JdbcHospitalDao(pool);
             QueryService queries = new QueryService(new JdbcQueryDao(pool));
             JdbcReportDao reportDao = new JdbcReportDao(pool);
@@ -163,11 +161,7 @@ public final class ReportTest {
             }
             return test.passed;
         } finally {
-            try {
-                cleanJdbcFixture(pool);
-            } finally {
-                pool.close();
-            }
+            pool.close();
         }
     }
 
@@ -324,7 +318,8 @@ public final class ReportTest {
             @Override
             public synchronized void close() { }
         };
-        new ClientHandler(pipeSocket, patientService, queries, hospital, "adm1234").run();
+        new ClientHandler(pipeSocket, patientService, queries, hospital,
+                new fh.server.service.AppointmentService(new MemHospitalDao(store)), "adm1234").run();
 
         ByteArrayInputStream respIn = new ByteArrayInputStream(out.toByteArray());
         Response anon = nextResponse(respIn);
@@ -467,26 +462,6 @@ public final class ReportTest {
                     ps.setLong(1, scheduleId);
                     ps.executeUpdate();
                 }
-            }
-        } finally {
-            pool.release(c);
-        }
-    }
-
-    private static void cleanJdbcFixture(ConnectionPool pool) throws Exception {
-        Connection c = pool.getConnection();
-        try {
-            try (PreparedStatement p1 = c.prepareStatement(
-                    "DELETE a FROM appointment a JOIN schedule s ON s.id = a.schedule_id "
-                    + "WHERE s.sched_date >= '2031-01-01' AND s.sched_date < '2033-01-01'");
-                 PreparedStatement p2 = c.prepareStatement(
-                    "DELETE FROM schedule WHERE sched_date >= '2031-01-01' AND sched_date < '2033-01-01'");
-                 PreparedStatement p3 = c.prepareStatement(
-                    "DELETE FROM doctor WHERE id = ?")) {
-                p1.executeUpdate();
-                p2.executeUpdate();
-                p3.setString(1, TEST_DOCTOR);
-                p3.executeUpdate();
             }
         } finally {
             pool.release(c);

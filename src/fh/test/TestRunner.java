@@ -40,9 +40,10 @@ public class TestRunner {
         testConfig();
         passed += HospitalTest.memory();
         passed += ReportTest.memory();
+        passed += AppointmentTest.memory();
         for (String arg : args) {
             if ("--jdbc".equals(arg)) {
-                passed += ReportTest.jdbc(args);
+                passed += JdbcSandbox.run(args);
                 break;
             }
         }
@@ -62,6 +63,7 @@ public class TestRunner {
         check("R2 医生ID非法", !Validator.checkDoctorId("1000000"));
         check("R3 身份证合法", Validator.checkIdCard("110101200301150015"));
         check("R3 身份证校验位错", !Validator.checkIdCard("110101200301150016"));
+        check("R3 校验位为 X 也不符合题目纯数字约束", !Validator.checkIdCard("31010120020820002X"));
         check("R3 身份证非18位", !Validator.checkIdCard("11010120030115"));
         check("R4 手机号合法", Validator.checkPhone("13800138001"));
         check("R4 手机号非法", !Validator.checkPhone("12800138001"));
@@ -78,6 +80,7 @@ public class TestRunner {
     private static String cardForAge(int age) {
         String date = LocalDate.now().minusYears(age).format(DateTimeFormatter.BASIC_ISO_DATE);
         String prefix = "110101" + date + "001";
+        if (Validator.idCardCheckDigit(prefix) == 'X') prefix = "110101" + date + "002";
         return prefix + Validator.idCardCheckDigit(prefix);
     }
 
@@ -172,7 +175,7 @@ public class TestRunner {
         Session session = new Session("2023000003");
         Patient updated = service.updateProfile(session, "王五改", "abcd", "13700137003", "M");
         check("修改姓名/密码", "王五改".equals(updated.getName())
-                && "abcd".equals(updated.getPwd()));
+                && !"abcd".equals(updated.getPwd()) && service.login("2023000003", "abcd") != null);
 
         // 注销第一步：未确认（force != Y）
         expectError(service, "未确认注销", new ThrowingRunnable() {

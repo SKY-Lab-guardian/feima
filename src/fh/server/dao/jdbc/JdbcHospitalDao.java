@@ -2,6 +2,7 @@ package fh.server.dao.jdbc;
 
 import fh.common.BusinessException;
 import fh.common.entity.Doctor;
+import fh.common.entity.Appointment;
 import fh.common.entity.Schedule;
 import fh.server.dao.HospitalDao;
 
@@ -24,7 +25,7 @@ public final class JdbcHospitalDao implements HospitalDao {
             } catch (Exception e) {
                 c.rollback();
                 if (e instanceof SQLIntegrityConstraintViolationException || e instanceof SQLTransactionRollbackException) {
-                    throw new BusinessException(409, "医生或排班已发生变化，请刷新后重试");
+                    throw new BusinessException(409, "数据已发生变化，请刷新后重试");
                 }
                 throw e;
             } finally {
@@ -43,6 +44,83 @@ public final class JdbcHospitalDao implements HospitalDao {
             try (PreparedStatement ps = c.prepareStatement(sql)) {
                 for (int i = 0; i < args.length; i++) ps.setObject(i + 1, args[i]);
                 try (ResultSet rows = ps.executeQuery()) { return rows.next(); }
+            }
+        }
+
+        @Override
+        public boolean lockActivePatient(String patient) throws SQLException {
+            return exists("SELECT id FROM patient WHERE id=? AND status='正常' FOR UPDATE", patient);
+        }
+
+        @Override
+        public String scheduleOwner(long key) throws SQLException {
+            try (PreparedStatement ps = c.prepareStatement("SELECT doctor_id FROM schedule WHERE id=?")) {
+                ps.setLong(1, key);
+                try (ResultSet r = ps.executeQuery()) { return r.next() ? r.getString(1) : null; }
+            }
+        }
+
+        @Override
+        public boolean occupied(String patient, Schedule slot) throws SQLException {
+            // 排班固定为整点或半点开始的 30 分钟。患者行已加锁，此处不会并发插入同一患者的预约。
+            return exists("SELECT 1 FROM appointment a JOIN schedule s ON a.schedule_id=s.id "
+                    + "WHERE a.patient_id=? AND a.status<>'已取消' AND s.sched_date=? AND s.start_time=? LIMIT 1",
+                    patient, slot.getSchedDate(), slot.getPeriod().substring(0, 5));
+        }
+
+        @Override
+        public Appointment appointment(long id) throws SQLException {
+            try (PreparedStatement ps = c.prepareStatement(
+                    "SELECT patient_id,schedule_id,status FROM appointment WHERE id=?")) {
+                ps.setLong(1, id);
+                try (ResultSet r = ps.executeQuery()) {
+                    if (!r.next()) return null;
+                    Appointment a = new Appointment();
+                    a.setId(id);
+                    a.setPatientId(r.getString(1));
+                    a.setScheduleId(r.getLong(2));
+                    a.setStatus(r.getString(3));
+                    return a;
+                }
+            }
+        }
+
+        @Override
+        public long insertBooking(Appointment a) throws SQLException {
+            try (PreparedStatement ps = c.prepareStatement(
+                    "INSERT INTO appointment(patient_id,schedule_id,status,create_time) VALUES(?,?,?,?)",
+                    Statement.RETURN_GENERATED_KEYS)) {
+                ps.setString(1, a.getPatientId());
+                ps.setLong(2, a.getScheduleId());
+                ps.setString(3, a.getStatus());
+                ps.setString(4, a.getCreateTime());
+                if (ps.executeUpdate() != 1) throw new SQLException("预约未写入");
+                try (ResultSet keys = ps.getGeneratedKeys()) {
+                    if (!keys.next()) throw new SQLException("未取得预约号");
+                    return keys.getLong(1);
+                }
+            }
+        }
+
+        @Override
+        public void transition(long id, String status) throws Exception {
+            try (PreparedStatement ps = c.prepareStatement(
+                    "UPDATE appointment SET status=? WHERE id=? AND status='已预约'")) {
+                ps.setString(1, status);
+                ps.setLong(2, id);
+                if (ps.executeUpdate() != 1) throw new BusinessException(409, "预约已取消或已完成，请刷新记录");
+            }
+        }
+
+        @Override
+        public void changeRemaining(long id, int delta) throws Exception {
+            if (delta != 1 && delta != -1) throw new IllegalArgumentException("号源变更量无效");
+            String condition = delta < 0 ? "remain > 0" : "remain < capacity";
+            try (PreparedStatement ps = c.prepareStatement(
+                    "UPDATE schedule SET remain=remain+? WHERE id=? AND " + condition)) {
+                ps.setInt(1, delta);
+                ps.setLong(2, id);
+                if (ps.executeUpdate() != 1) throw new BusinessException(409, "号源余量异常，操作已撤销");
             }
         }
 

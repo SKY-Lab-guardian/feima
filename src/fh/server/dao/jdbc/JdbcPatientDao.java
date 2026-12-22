@@ -95,15 +95,15 @@ public class JdbcPatientDao implements PatientDao {
     }
 
     @Override
-    public void update(Patient p) throws Exception {
+    public void update(Patient p, boolean changePassword) throws Exception {
         Connection c = pool.getConnection();
         try {
             // R13：UPDATE 语句不包含 id_card 与 id
             PreparedStatement ps = c.prepareStatement(
-                    "UPDATE patient SET name = ?, pwd = ?, phone = ?, gender = ? WHERE id = ? AND status = '正常'");
+                    "UPDATE patient SET name = ?, pwd = COALESCE(?, pwd), phone = ?, gender = ? WHERE id = ? AND status = '正常'");
             try {
                 ps.setString(1, p.getName());
-                ps.setString(2, p.getPwd());
+                ps.setString(2, changePassword ? p.getPwd() : null);
                 ps.setString(3, p.getPhone());
                 ps.setString(4, p.getGender());
                 ps.setString(5, p.getId());
@@ -133,25 +133,26 @@ public class JdbcPatientDao implements PatientDao {
                         throw new BusinessException(BusinessException.ERR_FORBIDDEN, "账号不可用");
                     }
                 }
+                // 患者锁阻止并发挂号。按主键顺序先更新排班，再处理预约，避免与排班管理反向加锁。
                 try (PreparedStatement booked = c.prepareStatement(
-                        "SELECT schedule_id FROM appointment WHERE patient_id = ? "
-                        + "AND status = '已预约' ORDER BY schedule_id FOR UPDATE");
+                        "SELECT a.id, a.schedule_id FROM appointment a JOIN schedule s ON s.id=a.schedule_id "
+                        + "WHERE a.patient_id=? AND a.status='已预约' AND TIMESTAMP(s.sched_date,s.start_time)>NOW() "
+                        + "ORDER BY a.schedule_id");
                      PreparedStatement release = c.prepareStatement(
-                        "UPDATE schedule SET remain = remain + 1 WHERE id = ? AND remain < capacity")) {
+                        "UPDATE schedule SET remain=remain+1 WHERE id=? AND remain<capacity "
+                        + "AND TIMESTAMP(sched_date,start_time)>NOW()");
+                     PreparedStatement cancel = c.prepareStatement(
+                        "UPDATE appointment SET status='已取消' WHERE id=? AND status='已预约'")) {
                     booked.setString(1, id);
                     try (ResultSet rows = booked.executeQuery()) {
                         while (rows.next()) {
-                            release.setLong(1, rows.getLong(1));
-                            if (release.executeUpdate() != 1) {
-                                throw new BusinessException(BusinessException.ERR_CONFLICT, "排班余量异常，注销已撤销");
+                            release.setLong(1, rows.getLong(2));
+                            cancel.setLong(1, rows.getLong(1));
+                            if (release.executeUpdate() != 1 || cancel.executeUpdate() != 1) {
+                                throw new BusinessException(409, "预约或号源已变化，注销已撤销，请刷新后重试");
                             }
                         }
                     }
-                }
-                try (PreparedStatement cancel = c.prepareStatement(
-                        "UPDATE appointment SET status = '已取消' WHERE patient_id = ? AND status = '已预约'")) {
-                    cancel.setString(1, id);
-                    cancel.executeUpdate();
                 }
                 c.commit();
             } catch (Exception e) {

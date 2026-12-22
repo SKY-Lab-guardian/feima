@@ -118,7 +118,7 @@ public final class HospitalService {
         String title = f.getOrDefault("title", "").trim(), specialty = f.getOrDefault("specialty", "").trim();
         if (!Validator.checkDoctorId(id)) throw new BusinessException(400, "医生ID必须为8位数字");
         if (!Validator.checkName(name)) throw new BusinessException(400, "姓名须为1至20个字符且不含数字");
-        if ((add || !pwd.isEmpty()) && !Validator.checkPassword(pwd)) throw new BusinessException(400, "密码至少4位且不能包含空格");
+        if ((add || !pwd.isEmpty()) && !Validator.checkPassword(pwd)) throw new BusinessException(400, "密码须为 4 至 128 位，不能包含空白字符");
         if (title.length() > 20) throw new BusinessException(400, "职称不能超过20个字符");
         if (specialty.length() > 200) throw new BusinessException(400, "专长不能超过200个字符");
         for (Department dept : departments) {

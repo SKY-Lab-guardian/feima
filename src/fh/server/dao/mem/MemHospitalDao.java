@@ -1,5 +1,7 @@
 package fh.server.dao.mem;
 
+import fh.common.BusinessException;
+import fh.common.entity.Patient;
 import fh.common.entity.Appointment;
 import fh.common.entity.Doctor;
 import fh.common.entity.Schedule;
@@ -42,7 +44,65 @@ public final class MemHospitalDao implements HospitalDao {
             for (Schedule s : store.schedules) slots.put(s.getId(), s);
         }
 
+        // 预约和号源一起暂存，只有业务回调全部成功才向其他连接发布。
+        private final List<Appointment> additions = new ArrayList<>();
+        private final Map<Appointment, String> transitions = new HashMap<>();
+
+        public boolean lockActivePatient(String patient) {
+            Patient p = store.patients.get(patient);
+            return p != null && Patient.STATUS_NORMAL.equals(p.getStatus());
+        }
+
+        public String scheduleOwner(long key) {
+            Schedule slot = slots.get(key);
+            return slot == null ? null : slot.getDoctorId();
+        }
+
+        public boolean occupied(String patient, Schedule slot) {
+            for (Appointment a : store.appointments) {
+                if (patient.equals(a.getPatientId()) && !Appointment.STATUS_CANCELLED.equals(a.getStatus())
+                        && slot.getSchedDate().equals(a.getSchedDate()) && slot.getPeriod().equals(a.getPeriod())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public Appointment appointment(long id) {
+            for (Appointment a : store.appointments) if (a.getId() == id) return a;
+            return null;
+        }
+
+        public long insertBooking(Appointment a) {
+            long last = store.appointments.stream().mapToLong(Appointment::getId).max().orElse(0L);
+            a.setId(last + additions.size() + 1);
+            a.setDoctorName(doctors.get(a.getDoctorId()).getName());
+            a.setDeptName(store.departments.get(slots.get(a.getScheduleId()).getDeptId()).getName());
+            additions.add(a);
+            return a.getId();
+        }
+
+        public void transition(long id, String status) throws BusinessException {
+            Appointment a = appointment(id);
+            if (a == null || !Appointment.STATUS_BOOKED.equals(a.getStatus()) || transitions.containsKey(a)) {
+                throw new BusinessException(409, "预约已取消或已完成，请刷新记录");
+            }
+            transitions.put(a, status);
+        }
+
+        public void changeRemaining(long id, int delta) throws BusinessException {
+            Schedule s = slots.get(id);
+            if ((delta != 1 && delta != -1) || s == null || (delta > 0 && s.getRemain() >= s.getCapacity())
+                    || (delta < 0 && s.getRemain() <= 0)) {
+                throw new BusinessException(409, "号源余量异常，操作已撤销");
+            }
+            slots.put(id, new Schedule(id, s.getDoctorId(), s.getDeptId(), s.getSchedDate(),
+                    s.getPeriod(), s.getCapacity(), s.getRemain() + delta));
+        }
+
         void commit() {
+            transitions.forEach(Appointment::setStatus);
+            store.appointments.addAll(additions);
             store.doctors.clear();
             store.doctors.putAll(doctors);
             store.doctorPasswords.clear();

@@ -51,11 +51,11 @@ public class MemPatientDao implements PatientDao {
     }
 
     @Override
-    public void update(Patient p) throws BusinessException {
+    public void update(Patient p, boolean changePassword) throws BusinessException {
         synchronized (store) {
             Patient old = activePatient(p.getId());
             old.setName(p.getName());
-            old.setPwd(p.getPwd());
+            if (changePassword) old.setPwd(p.getPwd());
             old.setPhone(p.getPhone());
             old.setGender(p.getGender());
         }
@@ -72,9 +72,12 @@ public class MemPatientDao implements PatientDao {
             }
             List<Appointment> booked = new ArrayList<>();
             Map<Schedule, Integer> refunds = new HashMap<>();
+            java.time.LocalDateTime now = java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Shanghai"));
             for (Appointment a : store.appointments) {
                 if (id.equals(a.getPatientId()) && Appointment.STATUS_BOOKED.equals(a.getStatus())) {
                     Schedule sc = schedules.get(a.getScheduleId());
+                    if (sc != null && !now.isBefore(java.time.LocalDateTime.parse(
+                            sc.getSchedDate() + "T" + sc.getPeriod().substring(0, 5)))) continue;
                     if (sc == null || refunds.merge(sc, 1, Integer::sum) > sc.getCapacity() - sc.getRemain()) {
                         throw new BusinessException(BusinessException.ERR_CONFLICT, "排班余量异常，注销已撤销");
                     }

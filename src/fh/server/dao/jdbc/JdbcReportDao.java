@@ -94,51 +94,69 @@ public final class JdbcReportDao implements ReportDao {
     public Summary summary(LocalDate start, LocalDate end) throws Exception {
         Connection c = pool.getConnection();
         try {
-            Date from = Date.valueOf(start);
-            Date to = Date.valueOf(end);
-            List<DeptStat> depts = new ArrayList<DeptStat>();
-            try (PreparedStatement ps = c.prepareStatement(DEPT_STATS_SQL)) {
-                ps.setDate(1, from);
-                ps.setDate(2, to);
-                ps.setString(3, Appointment.STATUS_CANCELLED);
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        depts.add(new DeptStat(rs.getInt("id"), rs.getString("name"), rs.getInt("valid_cnt")));
-                    }
-                }
+            // 让科室、医生、退号三次查询读取同一快照，避免导出期间其他人挂号导致合计不符。
+            int previous = c.getTransactionIsolation();
+            try {
+                c.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+                c.setAutoCommit(false);
+                Summary result = readSummary(c, start, end);
+                c.commit();
+                return result;
+            } catch (Exception error) {
+                c.rollback();
+                throw error;
+            } finally {
+                c.setAutoCommit(true);
+                c.setTransactionIsolation(previous);
             }
-            List<DoctorStat> doctors = new ArrayList<DoctorStat>();
-            try (PreparedStatement ps = c.prepareStatement(DOCTOR_STATS_SQL)) {
-                ps.setString(1, Appointment.STATUS_DONE);
-                ps.setDate(2, from);
-                ps.setDate(3, to);
-                ps.setString(4, Appointment.STATUS_CANCELLED);
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        doctors.add(new DoctorStat(
-                                rs.getString("id"),
-                                rs.getString("name"),
-                                rs.getString("title"),
-                                rs.getString("dept_name"),
-                                rs.getBoolean("active"),
-                                rs.getInt("slots"),
-                                rs.getInt("valid_cnt"),
-                                rs.getInt("done_cnt")));
-                    }
-                }
-            }
-            int cancelled = 0;
-            try (PreparedStatement ps = c.prepareStatement(CANCELLED_COUNT_SQL)) {
-                ps.setDate(1, from);
-                ps.setDate(2, to);
-                ps.setString(3, Appointment.STATUS_CANCELLED);
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next()) cancelled = rs.getInt(1);
-                }
-            }
-            return new Summary(depts, doctors, cancelled);
         } finally {
             pool.release(c);
         }
+    }
+
+    private Summary readSummary(Connection c, LocalDate start, LocalDate end) throws Exception {
+        Date from = Date.valueOf(start);
+        Date to = Date.valueOf(end);
+        List<DeptStat> depts = new ArrayList<DeptStat>();
+        try (PreparedStatement ps = c.prepareStatement(DEPT_STATS_SQL)) {
+            ps.setDate(1, from);
+            ps.setDate(2, to);
+            ps.setString(3, Appointment.STATUS_CANCELLED);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    depts.add(new DeptStat(rs.getInt("id"), rs.getString("name"), rs.getInt("valid_cnt")));
+                }
+            }
+        }
+        List<DoctorStat> doctors = new ArrayList<DoctorStat>();
+        try (PreparedStatement ps = c.prepareStatement(DOCTOR_STATS_SQL)) {
+            ps.setString(1, Appointment.STATUS_DONE);
+            ps.setDate(2, from);
+            ps.setDate(3, to);
+            ps.setString(4, Appointment.STATUS_CANCELLED);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    doctors.add(new DoctorStat(
+                            rs.getString("id"),
+                            rs.getString("name"),
+                            rs.getString("title"),
+                            rs.getString("dept_name"),
+                            rs.getBoolean("active"),
+                            rs.getInt("slots"),
+                            rs.getInt("valid_cnt"),
+                            rs.getInt("done_cnt")));
+                }
+            }
+        }
+        int cancelled = 0;
+        try (PreparedStatement ps = c.prepareStatement(CANCELLED_COUNT_SQL)) {
+            ps.setDate(1, from);
+            ps.setDate(2, to);
+            ps.setString(3, Appointment.STATUS_CANCELLED);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) cancelled = rs.getInt(1);
+            }
+        }
+        return new Summary(depts, doctors, cancelled);
     }
 }

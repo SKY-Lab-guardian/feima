@@ -16,10 +16,13 @@ import fh.server.dao.mem.MemQueryDao;
 import fh.server.dao.mem.MemReportDao;
 import fh.server.dao.mem.MemStore;
 import fh.server.report.ReportService;
+import fh.server.service.AppointmentService;
 import fh.server.service.PatientService;
 import fh.server.service.QueryService;
 
 import java.net.ServerSocket;
+import java.net.InetAddress;
+import java.net.SocketException;
 import java.net.Socket;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -33,8 +36,14 @@ public class ServerMain {
 
     public static void main(String[] args) throws Exception {
         ServerConfig cfg = new ServerConfig(args);
+        try (ServerSocket server = new ServerSocket(cfg.port, 50, InetAddress.getByName(cfg.bind))) {
+            serve(cfg, server);
+        }
+    }
+
+    static void serve(ServerConfig cfg, ServerSocket server) throws Exception {
         System.out.println("飞马星球医院预约挂号微系统 - 服务端");
-        System.out.println("模式: " + cfg.mode + "  端口: " + cfg.port
+        System.out.println("模式: " + cfg.mode + "  端口: " + server.getLocalPort()
                 + "  线程: " + (cfg.threads <= 0 ? "缓存线程池" : cfg.threads + " 固定线程池"));
 
         HospitalDao hospitalDao;
@@ -69,6 +78,7 @@ public class ServerMain {
         final QueryService queryService = new QueryService(queryDao);
         final ReportService reportService = new ReportService(reportDao);
 
+        AppointmentService appointments = new AppointmentService(hospitalDao);
         HospitalService hospital = new HospitalService(hospitalDao, queryService, reportService);
         if (adminPassword == null || adminPassword.isEmpty()) {
             System.out.println("医院管理登录未启用，请设置 FEIMA_ADMIN_PASS 并重启");
@@ -87,19 +97,24 @@ public class ServerMain {
                 ? Executors.newCachedThreadPool()
                 : Executors.newFixedThreadPool(cfg.threads);
 
-        ServerSocket server = new ServerSocket(cfg.port);
-        System.out.println("服务端启动完成，监听 " + cfg.port + "，等待客户端连接...");
+        System.out.println("服务端启动完成，监听 " + server.getInetAddress().getHostAddress() + ":" + server.getLocalPort() + "，等待客户端连接...");
 
         try {
             while (true) {
-                Socket socket = server.accept();
+                Socket socket;
+                try {
+                    socket = server.accept();
+                } catch (SocketException e) {
+                    if (server.isClosed()) break; // 本地演示的两个窗口都已退出
+                    throw e;
+                }
+                socket.setTcpNoDelay(true);
                 long no = clientSeq.incrementAndGet();
                 System.out.println("[连接 #" + no + "] " + socket.getInetAddress().getHostAddress());
-                executor.execute(new ClientHandler(socket, patientService, queryService, hospital, adminPassword));
+                executor.execute(new ClientHandler(socket, patientService, queryService, hospital, appointments, adminPassword));
             }
         } finally {
             executor.shutdown();
-            server.close();
             executor.awaitTermination(5, TimeUnit.SECONDS);
         }
     }

@@ -26,23 +26,30 @@ public class ServerClient {
     }
 
     public void connect() throws IOException {
-        socket = new Socket(host, port);
+        socket = new Socket();
+        socket.connect(new java.net.InetSocketAddress(host, port), 8000);
+        socket.setSoTimeout(60000);
+        socket.setTcpNoDelay(true);
         in = socket.getInputStream();
         out = socket.getOutputStream();
         closed = false;
     }
 
     /** 发送请求并等待响应（不重连）。 */
-    public Response request(String command, Map<String, String> params) throws IOException {
+    public synchronized Response request(String command, Map<String, String> params) throws IOException {
         if (closed) {
             throw new IOException("尚未连接服务端");
         }
-        Protocol.writeFrame(out, Protocol.encodeRequest(command, params));
-        byte[] frame = Protocol.readFrame(in);
-        if (frame == null) {
-            throw new IOException("服务端已断开连接");
+        try {
+            Protocol.writeFrame(out, Protocol.encodeRequest(command, params));
+            byte[] frame = Protocol.readFrame(in);
+            if (frame == null) throw new IOException("服务端已断开连接");
+            return Protocol.parseResponse(new String(frame, "UTF-8"));
+        } catch (IOException e) {
+            // 超时后不能复用此连接，避免下一条命令收到上一条的迟到响应。
+            close();
+            throw e;
         }
-        return Protocol.parseResponse(new String(frame, "UTF-8"));
     }
 
     public Response request(String command) throws IOException {
