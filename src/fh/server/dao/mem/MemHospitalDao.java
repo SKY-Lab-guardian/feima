@@ -7,6 +7,7 @@ import fh.common.entity.Doctor;
 import fh.common.entity.Schedule;
 import fh.server.dao.HospitalDao;
 
+import java.time.LocalDateTime;
 import java.util.*;
 
 public final class MemHospitalDao implements HospitalDao {
@@ -135,9 +136,8 @@ public final class MemHospitalDao implements HospitalDao {
             return slots.values().stream().anyMatch(s -> id.equals(s.getDoctorId()));
         }
 
-        public boolean hasPastSchedule(String id) {
-            String today = java.time.LocalDate.now().toString();
-            return slots.values().stream().anyMatch(s -> id.equals(s.getDoctorId()) && s.getSchedDate().compareTo(today) < 0);
+        public boolean hasStartedSchedule(String id, LocalDateTime now) {
+            return slots.values().stream().anyMatch(s -> id.equals(s.getDoctorId()) && s.hasStarted(now));
         }
 
         public boolean hasBookings(String id, boolean pendingOnly) {

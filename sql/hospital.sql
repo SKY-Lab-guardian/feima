@@ -87,13 +87,20 @@ INSERT INTO department (id, name, description) VALUES
   (5, '骨科',       '骨折、关节、脊柱疾病等'),
   (6, '儿科',       '儿童常见病与保健');
 
-INSERT INTO doctor (id, dept_id, name, title, specialty) VALUES
-  ('10000001', 1, '王明', '主任医师',   '冠心病介入治疗、高血压管理'),
-  ('10000002', 2, '李静', '副主任医师', '脑血管疾病、癫痫'),
-  ('10000003', 3, '张伟', '主治医师',   '消化性溃疡、慢性胃炎'),
-  ('10000004', 4, '陈芳', '副主任医师', '支气管哮喘、慢阻肺'),
-  ('10000005', 5, '刘强', '主任医师',   '关节置换、脊柱微创'),
-  ('10000006', 6, '赵敏', '主治医师',   '小儿呼吸道感染、儿童保健');
+-- 初始医生使用独立随机密码的加盐摘要，不提供通用登录口令。
+INSERT INTO doctor (id, dept_id, name, title, specialty, pwd_hash) VALUES
+  ('10000001', 1, '王明', '主任医师',   '冠心病介入治疗、高血压管理',
+   'pbkdf2-sha256$120000$FOcA1aY4uoWHZKNRPVTXNg==$FHra9gHAose7lozA4bjJXqQt9VUUVEIOcR+NhEbQUlM='),
+  ('10000002', 2, '李静', '副主任医师', '脑血管疾病、癫痫',
+   'pbkdf2-sha256$120000$UYJcdCHU1tpSivzmCZC1oQ==$IGIXj0KIvxJ5bq9yscvHnnzsanfBNtGT3EfKLGGohBU='),
+  ('10000003', 3, '张伟', '主治医师',   '消化性溃疡、慢性胃炎',
+   'pbkdf2-sha256$120000$ER1B6ZmwDeGuHxK8eksGRQ==$yhZbrn8aDEEQeOI1konAWm7FC/CD66ZsyCd5dQTTL7Q='),
+  ('10000004', 4, '陈芳', '副主任医师', '支气管哮喘、慢阻肺',
+   'pbkdf2-sha256$120000$zUgx3PkeRESV0gr2iAJHFg==$y7+ElVynuKCnCzghllDN1yDzdB9geFup8kYjIA9pVmE='),
+  ('10000005', 5, '刘强', '主任医师',   '关节置换、脊柱微创',
+   'pbkdf2-sha256$120000$52UDNANYN2Ks3yZEN6XLtw==$tp5wHKM8gakv2nTlaU2bmDuC1i5EIiW5y7gSahaHZBE='),
+  ('10000006', 6, '赵敏', '主治医师',   '小儿呼吸道感染、儿童保健',
+   'pbkdf2-sha256$120000$AkfJ8Rdkx0dDQsK6Ylw6lQ==$dWESGum9LnWL+sARKxlgOvro/PzROIrvOC+d4PXyxJQ=');
 
 INSERT INTO patient (id, name, pwd, id_card, phone, gender) VALUES
   ('2023000001', '张三', '$fm1$6kcQaT5OQcGmtLUOSpSeDrhEDJjoTZeHmQx5dXoVsKg', '110101200301150015', '13800138001', 'M'),
