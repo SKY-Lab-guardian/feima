@@ -2,6 +2,10 @@
 out/
 sources.txt
 *.class
+build/
+target/
+*.log
+*.hprof
 
 # IDE / 编辑器
 .idea/
@@ -11,6 +15,9 @@ sources.txt
 # 系统文件
 Thumbs.db
 .DS_Store
+._*
+__MACOSX/
+Desktop.ini
 
 # 本地运行时依赖，获取方式见 README
 lib/*.jar

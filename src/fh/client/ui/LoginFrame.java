@@ -43,6 +43,7 @@ public class LoginFrame extends JFrame {
     private final ServerClient client;
     private final JTabbedPane tabs = new JTabbedPane();
     private final JTextField loginId = field();
+    private final JPasswordField loginPassword = new JPasswordField();
     private boolean busy;
 
     public LoginFrame(ServerClient client) {
@@ -94,7 +95,7 @@ public class LoginFrame extends JFrame {
         form.setLayout(new BoxLayout(form, BoxLayout.Y_AXIS));
         form.setOpaque(false);
         JTextField idField = loginId;
-        JPasswordField pwdField = new JPasswordField();
+        JPasswordField pwdField = loginPassword;
         styleField(pwdField);
 
         form.add(label("患者 ID（10 位数字）"));
@@ -167,11 +168,12 @@ public class LoginFrame extends JFrame {
 
         form.add(label("患者ID（10位数字）"));
         form.add(idField);
-        form.add(label("姓名（≤20字符）"));
+        form.add(label("姓名（≤20字，不含数字）"));
         form.add(nameField);
         form.add(label("密码（4–128位）"));
         form.add(pwdField);
         form.add(label("身份证号（18位数字）"));
+        idCardField.setToolTipText("须年满10岁，出生日期和末位校验码必须有效");
         form.add(idCardField);
         form.add(label("手机号（11位）"));
         form.add(phoneField);
@@ -188,7 +190,7 @@ public class LoginFrame extends JFrame {
             String phone = phoneField.getText().trim();
             String gender = maleBtn.isSelected() ? "M" : "F";
 
-            String check = validateRegister(id, name, pwd, idCard, phone, gender);
+            String check = Validator.registrationError(id, name, pwd, idCard, phone, gender);
             if (check != null) {
                 showErr(check);
                 return;
@@ -210,7 +212,9 @@ public class LoginFrame extends JFrame {
                 idCardField.setText("");
                 phoneField.setText("");
                 loginId.setText(id);
+                loginPassword.setText("");
                 tabs.setSelectedIndex(0);
+                loginPassword.requestFocusInWindow();
             });
         });
         phoneField.addActionListener(e -> registerBtn.doClick());
@@ -220,32 +224,6 @@ public class LoginFrame extends JFrame {
         south.add(registerBtn);
         panel.add(south, BorderLayout.SOUTH);
         return panel;
-    }
-
-    private String validateRegister(String id, String name, String pwd,
-                                     String idCard, String phone, String gender) {
-        if (!Validator.checkPatientId(id)) {
-            return "患者ID必须为10位数字";
-        }
-        if (!Validator.checkName(name)) {
-            return "姓名须为1~20个字符";
-        }
-        if (!Validator.checkPassword(pwd)) {
-            return "密码须为 4 至 128 位，不能包含空白字符";
-        }
-        if (!Validator.checkIdCard(idCard)) {
-            return "身份证号须为18位数字，且出生日期和校验位有效";
-        }
-        if (!Validator.checkAge(idCard)) {
-            return "患者须年满10岁";
-        }
-        if (!Validator.checkPhone(phone)) {
-            return "手机号格式不正确";
-        }
-        if (!Validator.checkGender(gender)) {
-            return "性别须为M或F";
-        }
-        return null;
     }
 
     /** 网络及密码校验可能需要等待，避免阻塞 Swing 事件线程或重复提交。 */

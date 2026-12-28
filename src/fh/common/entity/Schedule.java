@@ -4,6 +4,14 @@ import fh.common.BusinessException;
 
 /** 排班实体。 */
 public class Schedule {
+    /** 挂号、就诊登记和月报必须覆盖同一业务年份。 */
+    public static final int FIRST_YEAR = 2000;
+    public static final int LAST_YEAR = 2099;
+
+    public static boolean supportsYear(int year) {
+        return year >= FIRST_YEAR && year <= LAST_YEAR;
+    }
+
     private long id;
     private String doctorId; // 8 位
     private int deptId;

@@ -95,16 +95,16 @@ public class JdbcQueryDao implements QueryDao {
                     "SELECT d.id, d.dept_id, d.name, d.title, d.specialty, dep.name AS dept_name "
                     + "FROM doctor d JOIN department dep ON d.dept_id = dep.id "
                     + "WHERE d.active=1 AND (? = 0 OR d.dept_id = ?) "
-                    + "AND (? = '' OR d.name LIKE ? OR d.specialty LIKE ? OR d.id LIKE ?) "
+                    // 与内存端 String.contains 一致，按字面匹配，% 和 _ 不是通配符。
+                    + "AND (LOCATE(?, d.name COLLATE utf8mb4_bin)>0 OR LOCATE(?, d.specialty COLLATE utf8mb4_bin)>0 "
+                    + "OR LOCATE(?, d.id COLLATE utf8mb4_bin)>0) "
                     + "ORDER BY d.id");
             try {
-                String like = "%" + kw + "%";
                 ps.setInt(1, deptId);
                 ps.setInt(2, deptId);
                 ps.setString(3, kw);
-                ps.setString(4, like);
-                ps.setString(5, like);
-                ps.setString(6, like);
+                ps.setString(4, kw);
+                ps.setString(5, kw);
                 ResultSet rs = ps.executeQuery();
                 try {
                     List<Doctor> list = new ArrayList<Doctor>();
