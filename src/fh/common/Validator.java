@@ -1,6 +1,7 @@
 package fh.common;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
 /**
@@ -33,14 +34,7 @@ public final class Validator {
 
     /** R3 身份证：18 位数字，校验位与出生日期合法。 */
     public static boolean checkIdCard(String idCard) {
-        if (idCard == null || !idCard.matches("\\d{18}")) {
-            return false;
-        }
-        if (!isValidBirth(idCard.substring(6, 14))) {
-            return false;
-        }
-        char expect = idCardCheckDigit(idCard);
-        return expect != ' ' && Character.toUpperCase(idCard.charAt(17)) == expect;
+        return validateIdCard(idCard) == null;
     }
 
     /** R4 手机号格式。 */
@@ -56,15 +50,12 @@ public final class Validator {
 
     /** R6 密码不少于 4 位且不含空格。 */
     public static boolean checkPassword(String pwd) {
-        return pwd != null && pwd.length() >= 4 && pwd.length() <= 128 && !pwd.matches("(?s).*\\s.*");
+        return validatePassword(pwd) == null;
     }
 
     /** R7 姓名 1~20 字符且不含数字。 */
     public static boolean checkName(String name) {
-        if (name == null || name.trim().length() < 1 || name.trim().length() > 20) {
-            return false;
-        }
-        return !name.trim().matches(".*\\d.*");
+        return validateName(name) == null;
     }
 
     /** R8 年满 10 岁。 */
@@ -109,7 +100,7 @@ public final class Validator {
             return -1;
         }
         LocalDate bd = LocalDate.parse(birth);
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
         int age = today.getYear() - bd.getYear();
         if (today.getMonthValue() < bd.getMonthValue()
                 || (today.getMonthValue() == bd.getMonthValue()
@@ -121,8 +112,7 @@ public final class Validator {
 
     private static boolean isValidBirth(String ymd) {
         try {
-            LocalDate.parse(ymd, DateTimeFormatter.BASIC_ISO_DATE);
-            return true;
+            return LocalDate.parse(ymd, DateTimeFormatter.BASIC_ISO_DATE).getYear() > 0;
         } catch (Exception e) {
             return false;
         }
@@ -192,9 +182,9 @@ public final class Validator {
         }
         if (!idCard.matches("\\d{18}")) {
             if (idCard.length() != 18) {
-                return "必须是 18 位";
+                return "必须是 18 位数字";
             }
-            return "格式错误";
+            return "必须全为数字，不能含 X 或其他字符";
         }
         if (!isValidBirth(idCard.substring(6, 14))) {
             return "出生日期不合法";
@@ -234,11 +224,10 @@ public final class Validator {
         if (pwd == null || pwd.isEmpty()) {
             return "不能为空";
         }
-        if (pwd.length() > 128) return "不能多于 128 位";
-        if (pwd.matches("(?s).*\\s.*")) {
-            return "不能包含空格";
-        }
-        if (pwd.length() < 4) {
+        int length = pwd.codePointCount(0, pwd.length());
+        if (length > 128) return "不能多于 128 位";
+        if (pwd.codePoints().anyMatch(Validator::isSpace)) return "不能包含空白字符";
+        if (length < 4) {
             return "不能少于 4 位";
         }
         return null;
@@ -246,16 +235,30 @@ public final class Validator {
 
     /** 姓名校验原因；通过返回 null。 */
     public static String validateName(String name) {
-        if (name == null || name.trim().isEmpty()) {
-            return "不能为空";
-        }
+        if (name == null || name.codePoints().allMatch(Validator::isSpace)) return "不能为空";
         String n = name.trim();
-        if (n.length() > 20) {
-            return "不能超过 20";
-        }
-        if (n.matches(".*\\d.*")) {
-            return "不能包含数字";
-        }
+        if (n.codePointCount(0, n.length()) > 20) return "不能超过 20 个字符";
+        if (n.codePoints().anyMatch(Character::isDigit)) return "不能包含数字";
+        return null;
+    }
+
+    private static boolean isSpace(int ch) {
+        return Character.isWhitespace(ch) || Character.isSpaceChar(ch);
+    }
+
+    /** 注册窗口与服务端返回相同的首个错误，唯一性仍由服务端判断。 */
+    public static String registrationError(String id, String name, String pwd, String idCard,
+                                           String phone, String gender) {
+        if (!checkPatientId(id)) return "患者ID必须为10位数字";
+        String reason = validateName(name);
+        if (reason != null) return "姓名" + reason;
+        reason = validatePassword(pwd);
+        if (reason != null) return "密码" + reason;
+        reason = validateIdCard(idCard);
+        if (reason != null) return "身份证号：" + reason;
+        if (!checkAge(idCard)) return "患者须年满10岁";
+        if (!checkPhone(phone)) return "手机号须为11位数字，以13至19开头";
+        if (!"M".equals(gender) && !"F".equals(gender)) return "性别须为M或F";
         return null;
     }
 

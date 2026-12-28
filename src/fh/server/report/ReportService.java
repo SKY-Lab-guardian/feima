@@ -3,6 +3,7 @@ package fh.server.report;
 import fh.common.BusinessException;
 import fh.common.Protocol;
 import fh.common.Response;
+import fh.common.entity.Schedule;
 import fh.server.dao.ReportDao;
 import fh.server.dao.ReportDao.AppointmentRow;
 import fh.server.dao.ReportDao.Summary;
@@ -112,8 +113,8 @@ public final class ReportService {
         }
         try {
             LocalDate d = LocalDate.parse(s);
-            if (d.getYear() < 2000 || d.getYear() > 2099) {
-                throw new BusinessException(BusinessException.ERR_BAD_REQUEST, label + "超出可用范围（2000 至 2099 年）");
+            if (!Schedule.supportsYear(d.getYear())) {
+                throw new BusinessException(BusinessException.ERR_BAD_REQUEST, label + "超出可用范围（" + Schedule.FIRST_YEAR + " 至 " + Schedule.LAST_YEAR + " 年）");
             }
             return d;
         } catch (DateTimeException e) {
@@ -128,8 +129,8 @@ public final class ReportService {
         }
         try {
             YearMonth ym = YearMonth.parse(s);
-            if (ym.getYear() < 2000 || ym.getYear() > 2099) {
-                throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "统计月份超出可用范围（2000-01 至 2099-12）");
+            if (!Schedule.supportsYear(ym.getYear())) {
+                throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "统计月份超出可用范围（" + Schedule.FIRST_YEAR + "-01 至 " + Schedule.LAST_YEAR + "-12）");
             }
             return ym;
         } catch (DateTimeException e) {

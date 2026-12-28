@@ -1,5 +1,7 @@
 package fh.server;
 
+import fh.common.Protocol;
+import fh.common.Response;
 import fh.server.dao.HospitalDao;
 import fh.server.dao.jdbc.JdbcHospitalDao;
 import fh.server.dao.mem.MemHospitalDao;
@@ -20,12 +22,16 @@ import fh.server.service.AppointmentService;
 import fh.server.service.PatientService;
 import fh.server.service.QueryService;
 
+import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.InetAddress;
 import java.net.SocketException;
 import java.net.Socket;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -93,9 +99,10 @@ public class ServerMain {
             }
         }));
 
+        // 每个任务持有一条长连接。没有空闲线程时直接拒绝，不让已超时的写请求排队执行。
         ExecutorService executor = cfg.threads <= 0
                 ? Executors.newCachedThreadPool()
-                : Executors.newFixedThreadPool(cfg.threads);
+                : new ThreadPoolExecutor(cfg.threads, cfg.threads, 0L, TimeUnit.MILLISECONDS, new SynchronousQueue<>());
 
         System.out.println("服务端启动完成，监听 " + server.getInetAddress().getHostAddress() + ":" + server.getLocalPort() + "，等待客户端连接...");
 
@@ -111,7 +118,16 @@ public class ServerMain {
                 socket.setTcpNoDelay(true);
                 long no = clientSeq.incrementAndGet();
                 System.out.println("[连接 #" + no + "] " + socket.getInetAddress().getHostAddress());
-                executor.execute(new ClientHandler(socket, patientService, queryService, hospital, appointments, adminPassword));
+                try {
+                    executor.execute(new ClientHandler(socket, patientService, queryService, hospital, appointments, adminPassword));
+                } catch (RejectedExecutionException busy) {
+                    try (Socket rejected = socket) {
+                        Response response = Response.error(503, "服务端连接已满，请稍后重新连接");
+                        Protocol.writeFrame(rejected.getOutputStream(), Protocol.encodeResponse(response));
+                    } catch (IOException disconnected) {
+                        // 对方已离开，不影响后续连接。
+                    }
+                }
             }
         } finally {
             executor.shutdown();

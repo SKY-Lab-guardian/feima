@@ -73,6 +73,15 @@ public class TestRunner {
         check("R6 密码过短", !Validator.checkPassword("123"));
         check("R7 姓名合法", Validator.checkName("张三"));
         check("R7 姓名超长", !Validator.checkName("这是一个超过二十个字符长度的姓名测试用例字符串"));
+        check("R6 拒绝全角空格及不换行空格", !Validator.checkPassword("　　ab") && !Validator.checkPassword("abc\u00a0"));
+        check("R6 按字符计算密码下限", !Validator.checkPassword("𠮷𠮷") && Validator.checkPassword("𠮷𠮷ab"));
+        check("R7 全角空白不是姓名", !Validator.checkName("　 "));
+        String full = String.join("", java.util.Collections.nCopies(20, "𠮷"));
+        check("R7 扩展汉字按一个字符计算", Validator.checkName(full) && !Validator.checkName(full + "明"));
+        check("R7 注册提示指出姓名含数字", "姓名不能包含数字".equals(
+                Validator.registrationError("2023000003", "测试1", "abcd", "110101200403150016", "13700137003", "M")));
+        check("R3 拒绝零年出生日期", Validator.birthdayOf("110101000001010015") == null);
+        check("R3 校验位错误有单独提示", "校验位不正确".equals(Validator.validateIdCard("110101200301150016")));
         check("R8 恰满10岁", Validator.checkAge(cardForAge(10)));
         check("R8 未满10岁", !Validator.checkAge(cardForAge(9)));
     }

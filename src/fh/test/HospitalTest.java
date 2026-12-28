@@ -81,10 +81,28 @@ public final class HospitalTest {
         check("患者端看到更新后的医生", queries.doctorList("5", "周平").size() == 1);
         doctor.put("specialty", String.join("", Collections.nCopies(201, "医")));
         reject("专长超长", 400, "DOCTOR_UPDATE", doctor);
+        doctor.put("specialty", "ECG 90% A_B");
+        service.execute("DOCTOR_UPDATE", doctor);
+        check("检索按字面匹配百分号和下划线", queries.doctorList("0", "%").size() == 1
+                && queries.doctorList("0", "_").size() == 1 && queries.doctorList("0", "A%B").isEmpty());
+        check("英文关键词区分大小写", queries.doctorList("5", "ECG").size() == 1 && queries.doctorList("5", "ecg").isEmpty());
         doctor.remove("specialty");
         Map<String,String> slot = fields("doctorId", id, "schedDate", LocalDate.now().plusDays(1).toString(),
                 "startTime", "08:00", "endTime", "08:30", "capacity", "5");
+        Map<String,String> edge = new HashMap<>(slot);
+        edge.put("schedDate", "2100-01-01");
+        reject("拒绝超出报表范围的排班", 400, "SCHEDULE_ADD", edge);
+        edge.put("schedDate", "2099-12-31");
+        String last = service.execute("SCHEDULE_ADD", edge).getRecords().get(0)[0];
+        check("允许报表范围最后一天排班", queries.scheduleList(id).size() == 1);
+        service.execute("SCHEDULE_DELETE", fields("id", last));
+        edge.put("schedDate", LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")).toString());
+        edge.put("startTime", "00:00");
+        edge.put("endTime", "00:30");
+        reject("拒绝当天已经开始的排班", 400, "SCHEDULE_ADD", edge);
         String key = service.execute("SCHEDULE_ADD", slot).getRecords().get(0)[0];
+        edge.put("id", key);
+        reject("不能改期至已开始的时段", 400, "SCHEDULE_UPDATE", edge);
         check("新增排班自动设置余量", queries.scheduleList(id).get(0).getRemain() == 5);
         reject("重复排班", 409, "SCHEDULE_ADD", slot);
         reject("有排班不能直接删除医生", 409, "DOCTOR_DELETE", doctor);

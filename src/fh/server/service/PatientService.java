@@ -18,7 +18,8 @@ public class PatientService {
     /** 注册（R1~R8 统一校验，非法输入抛 400）。 */
     public Patient register(String id, String name, String pwd, String idCard,
                             String phone, String gender) throws Exception {
-        validateRegister(id, name, pwd, idCard, phone, gender);
+        String error = Validator.registrationError(id, name, pwd, idCard, phone, gender);
+        if (error != null) throw new BusinessException(BusinessException.ERR_BAD_REQUEST, error);
         if (patientDao.findById(id) != null) {
             throw new BusinessException(BusinessException.ERR_CONFLICT, "患者ID已存在");
         }
@@ -29,31 +30,6 @@ public class PatientService {
                 gender);
         patientDao.insert(p);
         return p;
-    }
-
-    private void validateRegister(String id, String name, String pwd, String idCard,
-                                  String phone, String gender) throws BusinessException {
-        if (!Validator.checkPatientId(id)) {
-            throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "患者ID必须为10位数字");
-        }
-        if (!Validator.checkName(name)) {
-            throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "姓名须为1~20个字符");
-        }
-        if (!Validator.checkPassword(pwd)) {
-            throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "密码须为 4 至 128 位，不能包含空白字符");
-        }
-        if (!Validator.checkIdCard(idCard)) {
-            throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "身份证号须为18位数字，且出生日期和校验位有效");
-        }
-        if (!Validator.checkAge(idCard)) {
-            throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "患者须年满10岁");
-        }
-        if (!Validator.checkPhone(phone)) {
-            throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "手机号格式不正确");
-        }
-        if (!"M".equals(gender) && !"F".equals(gender)) {
-            throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "性别须为M或F");
-        }
     }
 
     /** 登录：校验通过后由调用方建立会话。 */
@@ -98,8 +74,9 @@ public class PatientService {
         if (p == null) {
             throw new BusinessException(BusinessException.ERR_NOT_FOUND, "患者不存在");
         }
-        if (!Validator.checkName(name)) {
-            throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "姓名须为1~20个字符");
+        String reason = Validator.validateName(name);
+        if (reason != null) {
+            throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "姓名" + reason);
         }
         if (!Validator.checkPhone(phone)) {
             throw new BusinessException(BusinessException.ERR_BAD_REQUEST, "手机号格式不正确");

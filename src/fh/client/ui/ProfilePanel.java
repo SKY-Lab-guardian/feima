@@ -107,8 +107,9 @@ public class ProfilePanel extends JPanel {
         String name = nameField.getText().trim();
         String phone = phoneField.getText().trim();
         String gender = maleBtn.isSelected() ? "M" : "F";
-        if (!Validator.checkName(name)) {
-            showErr("姓名须为1~20个字符");
+        String reason = Validator.validateName(name);
+        if (reason != null) {
+            showErr("姓名" + reason);
             return;
         }
         if (!Validator.checkPhone(phone)) {

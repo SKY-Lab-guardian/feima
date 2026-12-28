@@ -2,8 +2,8 @@ package fh.client;
 
 import fh.client.net.ServerClient;
 import fh.client.ui.LoginFrame;
+import fh.common.Response;
 
-import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -63,15 +63,10 @@ public class ClientMain {
                 if (port < 1 || port > 65535) {
                     throw new NumberFormatException();
                 }
-                ServerClient client = new ServerClient(host, port);
-                client.connect();
-                LoginFrame frame = new LoginFrame(client);
-                frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-                frame.setVisible(true);
+                String address = host;
+                int number = port;
+                new Thread(() -> connect(address, number), "patient-connect").start();
                 return;
-            } catch (IOException e) {
-                JOptionPane.showMessageDialog(null, "连接失败：" + e.getMessage(),
-                        "连接错误", JOptionPane.ERROR_MESSAGE);
             } catch (NumberFormatException e) {
                 JOptionPane.showMessageDialog(null, "端口须为 1~65535 的整数", "连接错误",
                         JOptionPane.ERROR_MESSAGE);
@@ -79,4 +74,20 @@ public class ClientMain {
         }
     }
 
+    /** 先确认长连接被接纳，再允许填写注册信息。网络等待不阻塞界面线程。 */
+    private static void connect(String host, int port) {
+        ServerClient client = new ServerClient(host, port);
+        try {
+            client.connect();
+            Response ping = client.request("PING");
+            if (!ping.isOk()) throw new IOException(ping.getMessage());
+            SwingUtilities.invokeLater(() -> new LoginFrame(client).setVisible(true));
+        } catch (IOException e) {
+            client.close();
+            SwingUtilities.invokeLater(() -> {
+                JOptionPane.showMessageDialog(null, "连接失败：" + e.getMessage(), "连接错误", JOptionPane.ERROR_MESSAGE);
+                connectAndStart(new String[]{host, String.valueOf(port)});
+            });
+        }
+    }
 }

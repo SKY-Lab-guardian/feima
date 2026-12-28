@@ -19,6 +19,7 @@ import java.util.*;
 
 /** 医院写业务。手工操作和批量导入共享字段规则、排班冲突判断及事务入口。 */
 public final class HospitalService {
+    private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
     private final HospitalDao dao;
     private final QueryService queries;
     private final ReportService reports;
@@ -151,7 +152,8 @@ public final class HospitalService {
     private static Schedule existing(Records db, long id) throws Exception {
         Schedule old = db.schedule(id);
         if (old == null) throw new BusinessException(404, "排班不存在，请刷新");
-        if (LocalDate.parse(old.getSchedDate()).isBefore(LocalDate.now())) throw new BusinessException(409, "往日排班不可修改");
+        LocalDateTime start = LocalDateTime.parse(old.getSchedDate() + "T" + old.getPeriod().substring(0, 5));
+        if (!start.isAfter(LocalDateTime.now(ZONE))) throw new BusinessException(409, "已开始的排班不能修改或删除");
         return old;
     }
 
@@ -162,13 +164,18 @@ public final class HospitalService {
         } catch (DateTimeException e) {
             throw new BusinessException(400, "排班日期须为有效的 yyyy-MM-dd");
         }
-        if (date.isBefore(LocalDate.now()) || date.getYear() > 9999) throw new BusinessException(400, "排班日期超出可用范围");
+        if (!Schedule.supportsYear(date.getYear())) {
+            throw new BusinessException(400, "排班年份须在 " + Schedule.FIRST_YEAR + " 至 " + Schedule.LAST_YEAR + " 年之间");
+        }
         String start = f.getOrDefault("startTime", ""), end = f.getOrDefault("endTime", "");
         if (!start.matches("([01]\\d|2[0-3]):(00|30)") || start.equals("23:30")) {
             throw new BusinessException(400, "开始时间须为整点或半点，且不跨日");
         }
         if (!LocalTime.parse(start).plusMinutes(30).toString().equals(end)) {
             throw new BusinessException(400, "结束时间须比开始时间晚30分钟（HH:mm）");
+        }
+        if (!date.atTime(LocalTime.parse(start)).isAfter(LocalDateTime.now(ZONE))) {
+            throw new BusinessException(400, "排班开始时间必须晚于当前北京时间");
         }
         int count;
         try {
