@@ -97,7 +97,7 @@ public final class HospitalService {
         active(db, id);
         boolean scheduled = db.hasSchedules(id);
         if (db.hasBookings(id, true)) throw new BusinessException(409, "有未完成的预约，不能删除医生");
-        boolean history = db.hasBookings(id, false) || db.hasPastSchedule(id);
+        boolean history = db.hasBookings(id, false) || db.hasStartedSchedule(id, LocalDateTime.now(ZONE));
         if (scheduled && !history) throw new BusinessException(409, "请先删除该医生的排班");
         db.removeDoctor(id, history);
         return Response.ok(history ? "已停用医生，保留历史记录" : "已删除医生");
@@ -120,8 +120,8 @@ public final class HospitalService {
         if (!Validator.checkDoctorId(id)) throw new BusinessException(400, "医生ID必须为8位数字");
         if (!Validator.checkName(name)) throw new BusinessException(400, "姓名须为1至20个字符且不含数字");
         if ((add || !pwd.isEmpty()) && !Validator.checkPassword(pwd)) throw new BusinessException(400, "密码须为 4 至 128 位，不能包含空白字符");
-        if (title.length() > 20) throw new BusinessException(400, "职称不能超过20个字符");
-        if (specialty.length() > 200) throw new BusinessException(400, "专长不能超过200个字符");
+        if (title.codePointCount(0, title.length()) > 20) throw new BusinessException(400, "职称不能超过20个字符");
+        if (specialty.codePointCount(0, specialty.length()) > 200) throw new BusinessException(400, "专长不能超过200个字符");
         for (Department dept : departments) {
             boolean match = f.containsKey("deptId") ? String.valueOf(dept.getId()).equals(f.get("deptId"))
                     : dept.getName().equals(f.get("department"));
@@ -152,8 +152,7 @@ public final class HospitalService {
     private static Schedule existing(Records db, long id) throws Exception {
         Schedule old = db.schedule(id);
         if (old == null) throw new BusinessException(404, "排班不存在，请刷新");
-        LocalDateTime start = LocalDateTime.parse(old.getSchedDate() + "T" + old.getPeriod().substring(0, 5));
-        if (!start.isAfter(LocalDateTime.now(ZONE))) throw new BusinessException(409, "已开始的排班不能修改或删除");
+        if (old.hasStarted(LocalDateTime.now(ZONE))) throw new BusinessException(409, "已开始的排班不能修改或删除");
         return old;
     }
 

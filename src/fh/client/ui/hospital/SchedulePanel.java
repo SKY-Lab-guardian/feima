@@ -5,6 +5,7 @@ import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.List;
 import static fh.client.ui.hospital.HospitalPanel.*;
@@ -60,6 +61,14 @@ final class SchedulePanel extends JPanel {
         String id = currentId();
         if (id == null) return;
         String day = date.getText().trim();
+        if (!day.isEmpty()) {
+            try {
+                LocalDate.parse(day);
+            } catch (DateTimeParseException ex) {
+                app.message("日期无效，请按 yyyy-MM-dd 输入真实日期", true);
+                return;
+            }
+        }
         app.task(() -> app.client.request("SCHEDULE_LIST", Collections.singletonMap("doctorId", id)), result -> {
             if (!result.isOk()) return;
             for (String[] r : result.getRecords()) {

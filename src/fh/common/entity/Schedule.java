@@ -1,6 +1,7 @@
 package fh.common.entity;
 
 import fh.common.BusinessException;
+import java.time.LocalDateTime;
 
 /** 排班实体。 */
 public class Schedule {
@@ -32,6 +33,10 @@ public class Schedule {
         this.period = period;
         this.capacity = capacity;
         this.remain = remain;
+    }
+
+    public boolean hasStarted(LocalDateTime now) {
+        return !LocalDateTime.parse(schedDate + "T" + period.substring(0, 5)).isAfter(now);
     }
 
     public long getId() {

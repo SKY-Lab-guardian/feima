@@ -41,12 +41,18 @@ public class MemStore {
         s.departments.put(5, new Department(5, "骨科", "骨折、关节、脊柱疾病等"));
         s.departments.put(6, new Department(6, "儿科", "儿童常见病与保健"));
 
-        addDoctor(s, "10000001", 1, "王明", "主任医师", "冠心病介入治疗、高血压管理");
-        addDoctor(s, "10000002", 2, "李静", "副主任医师", "脑血管疾病、癫痫");
-        addDoctor(s, "10000003", 3, "张伟", "主治医师", "消化性溃疡、慢性胃炎");
-        addDoctor(s, "10000004", 4, "陈芳", "副主任医师", "支气管哮喘、慢阻肺");
-        addDoctor(s, "10000005", 5, "刘强", "主任医师", "关节置换、脊柱微创");
-        addDoctor(s, "10000006", 6, "赵敏", "主治医师", "小儿呼吸道感染、儿童保健");
+        addDoctor(s, "10000001", 1, "王明", "主任医师", "冠心病介入治疗、高血压管理",
+                "pbkdf2-sha256$120000$FOcA1aY4uoWHZKNRPVTXNg==$FHra9gHAose7lozA4bjJXqQt9VUUVEIOcR+NhEbQUlM=");
+        addDoctor(s, "10000002", 2, "李静", "副主任医师", "脑血管疾病、癫痫",
+                "pbkdf2-sha256$120000$UYJcdCHU1tpSivzmCZC1oQ==$IGIXj0KIvxJ5bq9yscvHnnzsanfBNtGT3EfKLGGohBU=");
+        addDoctor(s, "10000003", 3, "张伟", "主治医师", "消化性溃疡、慢性胃炎",
+                "pbkdf2-sha256$120000$ER1B6ZmwDeGuHxK8eksGRQ==$yhZbrn8aDEEQeOI1konAWm7FC/CD66ZsyCd5dQTTL7Q=");
+        addDoctor(s, "10000004", 4, "陈芳", "副主任医师", "支气管哮喘、慢阻肺",
+                "pbkdf2-sha256$120000$zUgx3PkeRESV0gr2iAJHFg==$y7+ElVynuKCnCzghllDN1yDzdB9geFup8kYjIA9pVmE=");
+        addDoctor(s, "10000005", 5, "刘强", "主任医师", "关节置换、脊柱微创",
+                "pbkdf2-sha256$120000$52UDNANYN2Ks3yZEN6XLtw==$tp5wHKM8gakv2nTlaU2bmDuC1i5EIiW5y7gSahaHZBE=");
+        addDoctor(s, "10000006", 6, "赵敏", "主治医师", "小儿呼吸道感染、儿童保健",
+                "pbkdf2-sha256$120000$AkfJ8Rdkx0dDQsK6Ylw6lQ==$dWESGum9LnWL+sARKxlgOvro/PzROIrvOC+d4PXyxJQ=");
 
         // 84 条排班：6 医生 × 14 天
         LocalDate firstDay = LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")).plusDays(1);
@@ -74,7 +80,8 @@ public class MemStore {
     }
 
     private static void addDoctor(MemStore s, String id, int deptId, String name,
-                                  String title, String specialty) {
+                                  String title, String specialty, String passwordHash) {
+        s.doctorPasswords.put(id, passwordHash);
         String deptName = s.departments.get(deptId).getName();
         s.doctors.put(id, new Doctor(id, name, title, specialty, deptId, deptName));
     }

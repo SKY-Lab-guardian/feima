@@ -53,7 +53,7 @@ Java 课程大作业二，采用模式二。患者端和医院端为独立 Swing
 **启动医院端前**　在运行服务端的终端设置环境变量 `FEIMA_ADMIN_PASS`，重启服务端使它生效。JDBC 模式未设置时只开放患者端。管理员账号固定为 `admin`，与医生资料中的密码分开。
 
 1. 用 MySQL 8.4 和 [Connector/J 8.4.0](https://repo.maven.apache.org/maven2/com/mysql/mysql-connector-j/8.4.0/mysql-connector-j-8.4.0.jar)。完整包已附驱动。单独下载时把文件原样放到 `lib/mysql-connector-j-8.4.0.jar`，服务端脚本会加载 `lib/*`。不要混放资料里的旧 `mysql.jar`。驱动 SHA-256 为 `d77962877d010777cff997015da90ee689f0f4bb76848340e1488f2b83332af5`。
-2. 仅在**空白演示实例**执行 [初始化脚本](sql/hospital.sql)。从仓库根目录进入 `mysql --default-character-set=utf8mb4 -u root -p`，在 MySQL 提示符输入 `source sql/hospital.sql`。脚本建立 `feima_hospital` 和演示数据，只运行一次。已有旧库请看[升级说明](docs/team.md#数据库与升级)。
+2. 仅在**空白演示实例**执行 [初始化脚本](sql/hospital.sql)。从仓库根目录进入 `mysql --default-character-set=utf8mb4 -u root -p`，在 MySQL 提示符输入 `source sql/hospital.sql`。脚本建立 `feima_hospital` 和演示数据，只运行一次。6 名初始医生与内存版均使用独立随机密码的加盐摘要；医生资料不用于医院端登录，管理员可在编辑医生时重设密码。已有旧库请看[升级说明](docs/team.md#数据库与升级)。
 3. 在启动服务端的终端设置 `FEIMA_DB_USER`、`FEIMA_DB_PASS`，需要时设置 `FEIMA_DB_URL`。PowerShell 用 `$env:FEIMA_DB_USER = 'feima'`，macOS / Linux 用 `export FEIMA_DB_USER=feima`。密码用同样方式在本机设置，勿提交真实配置。数据库用户需要目标库的读写权限。
 4. 运行 `./run_server.sh --mode=jdbc` 或 `.\run_server.bat --mode=jdbc`。客户端启动方式不变。服务端出现“等待客户端连接”后再登录。此模式下数据持久化，勿用正式库做注销测试。
 

@@ -7,6 +7,7 @@ import fh.common.entity.Schedule;
 import fh.server.dao.HospitalDao;
 
 import java.sql.*;
+import java.time.LocalDateTime;
 
 public final class JdbcHospitalDao implements HospitalDao {
     private final ConnectionPool pool;
@@ -165,8 +166,9 @@ public final class JdbcHospitalDao implements HospitalDao {
             return exists("SELECT id FROM schedule WHERE doctor_id=? FOR UPDATE", id);
         }
 
-        public boolean hasPastSchedule(String id) throws SQLException {
-            return exists("SELECT id FROM schedule WHERE doctor_id=? AND sched_date < CURDATE() FOR UPDATE", id);
+        public boolean hasStartedSchedule(String id, LocalDateTime now) throws SQLException {
+            return exists("SELECT id FROM schedule WHERE doctor_id=? AND TIMESTAMP(sched_date,start_time)<=? FOR UPDATE",
+                    id, now);
         }
 
         public boolean hasBookings(String id, boolean pendingOnly) throws SQLException {

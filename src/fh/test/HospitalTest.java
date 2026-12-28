@@ -2,6 +2,7 @@ package fh.test;
 
 import fh.common.BusinessException;
 import fh.common.Response;
+import fh.common.entity.Doctor;
 import fh.common.entity.Schedule;
 import fh.server.dao.HospitalDao;
 import fh.server.Session;
@@ -79,7 +80,17 @@ public final class HospitalTest {
         doctor.put("name", "周平");
         service.execute("DOCTOR_UPDATE", doctor);
         check("患者端看到更新后的医生", queries.doctorList("5", "周平").size() == 1);
-        doctor.put("specialty", String.join("", Collections.nCopies(201, "医")));
+        String title = String.join("", Collections.nCopies(19, "医")) + "𠮷";
+        String specialty = String.join("", Collections.nCopies(199, "病")) + "𠮷";
+        doctor.put("title", title);
+        doctor.put("specialty", specialty);
+        service.execute("DOCTOR_UPDATE", doctor);
+        Doctor saved = queries.doctorList("5", id).get(0);
+        check("职称20字和专长200字含扩展汉字可保存", title.equals(saved.getTitle()) && specialty.equals(saved.getSpecialty()));
+        doctor.put("title", title + "师");
+        reject("职称21字被拒", 400, "DOCTOR_UPDATE", doctor);
+        doctor.remove("title");
+        doctor.put("specialty", specialty + "医");
         reject("专长超长", 400, "DOCTOR_UPDATE", doctor);
         doctor.put("specialty", "ECG 90% A_B");
         service.execute("DOCTOR_UPDATE", doctor);
@@ -118,6 +129,15 @@ public final class HospitalTest {
         check("无历史排班可删", queries.scheduleList(id).isEmpty());
         service.execute("DOCTOR_DELETE", doctor);
         check("无历史医生可删", queries.doctorList("0", id).isEmpty());
+
+        // 直接构造已到点的排班，模拟从未来排班进入已开诊的状态。
+        String pastId = "00001010";
+        service.execute("DOCTOR_ADD", fields("id", pastId, "deptId", "5", "pwd", "test1234", "name", "陈平"));
+        String today = LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")).toString();
+        long started = dao.transaction(db -> db.saveSchedule(new Schedule(0, pastId, 5, today, "00:00-00:30", 5, 5)));
+        reject("当天已开诊的排班不能删除", 409, "SCHEDULE_DELETE", fields("id", String.valueOf(started)));
+        service.execute("DOCTOR_DELETE", fields("id", pastId));
+        check("只有当天已开始的排班可停用医生并保留历史", dao.transaction(db -> db.disabled(pastId) && db.schedule(started) != null));
 
         Schedule first = queries.scheduleList("10000001").get(0);
         Map<String,String> booked = fields("id", String.valueOf(first.getId()), "doctorId", first.getDoctorId(),
